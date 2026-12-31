@@ -1,0 +1,112 @@
+import type { ActionItem, Meeting } from "./ports.ts";
+import { closingMarker, fingerprint, openingMarker, ZONES, type ZoneTexts } from "./zones.ts";
+
+const ENTITY = /&(?=#\d+;|#x[0-9a-f]+;|[a-z][a-z0-9]*;)/gi;
+
+/** After this step, no HTML, marker or template tag can exist in the text. */
+function clean(text: string): string {
+  return text
+    .replace(/\r\n?|[\u{2028}\u{2029}]/gu, "\n")
+    .replace(/[^\P{Cc}\n\t]/gu, "")
+    .replace(/\p{Cs}|\u{FFFD}/gu, "?")
+    .replace(ENTITY, "&amp;")
+    .replace(/</g, "&lt;");
+}
+
+function escapePlain(line: string): string {
+  return line
+    .replace(/[\\`*_[#^%$~=]/g, "\\$&")
+    .replace(/^[-+>]/, "\\$&")
+    .replace(/^(\d+)([.)])(?=\s|$)/, "$1\\$2");
+}
+
+function oneLine(text: string): string {
+  return escapePlain(clean(text).replace(/\s*\n\s*/g, " ").trim());
+}
+
+function renderSummary(source: string): string {
+  const lines = clean(source).replace(/[ \t]+$/gm, "").replace(/^\n+|\n+$/g, "").split("\n");
+  const heading = /^ {0,3}(#{1,6})(?:[ \t]+(.*))?$/;
+  const first = heading.exec(lines[0] ?? "");
+  if (first && /^summary(?:[ \t]+#+)?$/i.test((first[2] ?? "").trim())) lines.shift();
+
+  const escapeInline = (text: string) => text.replace(/[\\`[%$^~]|#(?=\S)/g, "\\$&");
+  return lines
+    .map((line) => {
+      const [, signs, text] = heading.exec(line) ?? [];
+      if (signs !== undefined) {
+        const level = Math.min(6, Math.max(3, signs.length + 1));
+        return `${"#".repeat(level)} ${escapeInline(text ?? "")}`.trimEnd();
+      }
+      return escapeInline(line)
+        .replace(/^([ \t]*)(?=(?:-[- \t]*|=[= \t]*|\*[* \t]*|_[_ \t]*)$)/, "$1\\")
+        .replace(/^>{7}/, "\\$&");
+    })
+    .join("\n")
+    .replace(/^\n+/, "");
+}
+
+function renderDecisions(decisions: string[]): string {
+  return decisions
+    .map(oneLine)
+    .filter((text) => text !== "")
+    .map((text) => `- ${text}`)
+    .join("\n");
+}
+
+function renderActions(items: ActionItem[]): string {
+  return items
+    .map(({ text, owner }) => ({ text: oneLine(text), owner: oneLine(owner ?? "") }))
+    .filter(({ text }) => text !== "")
+    .map(({ text, owner }) => `- [ ] ${owner === "" ? "" : `**${owner}:** `}${text}`)
+    .join("\n");
+}
+
+function renderTranscript(source: string): string {
+  return clean(source)
+    .split("\n")
+    .map((line) => escapePlain(line.trim()).replace(/^(Me|Them): /, "**$1:** "))
+    .join("\n")
+    .replace(/\n{3,}/g, "\n\n")
+    .replace(/^\n+|\n+$/g, "");
+}
+
+/** The text of each zone. An empty text means that Soufflé has nothing for this section. */
+export function render(meeting: Meeting): ZoneTexts {
+  const section = (heading: string, body: string) => (body === "" ? "" : `## ${heading}\n\n${body}`);
+  return {
+    title: `# ${oneLine(meeting.title) || "Untitled meeting"}`,
+    summary: section("Summary", renderSummary(meeting.summary)),
+    decisions: section("Decisions", renderDecisions(meeting.decisions)),
+    actions: section("Action items", renderActions(meeting.actionItems)),
+    transcript: section("Transcript", renderTranscript(meeting.transcript)),
+  };
+}
+
+/** Local time without offset, such as 2026-12-30T14:05:00. */
+export function localDateTime(time: number, timeZone: string): string {
+  const parts = new Intl.DateTimeFormat("en-US-u-ca-gregory-nu-latn", {
+    timeZone,
+    hourCycle: "h23",
+    year: "numeric",
+    month: "2-digit",
+    day: "2-digit",
+    hour: "2-digit",
+    minute: "2-digit",
+    second: "2-digit",
+  }).formatToParts(time);
+  const part = (type: Intl.DateTimeFormatPartTypes) => parts.find((p) => p.type === type)?.value ?? "";
+  const date = `${part("year").padStart(4, "0")}-${part("month")}-${part("day")}`;
+  return `${date}T${part("hour")}:${part("minute")}:${part("second")}`;
+}
+
+export function newNote(meeting: Meeting, mac: string, timeZone: string): string {
+  const texts = render(meeting);
+  const zones = ZONES.map((zone) => {
+    const text = texts[zone];
+    const body = text === "" ? "" : `${text}\n`;
+    return `${openingMarker(zone, fingerprint(zone, text))}\n${body}${closingMarker(zone)}\n`;
+  });
+  const date = localDateTime(meeting.startedAt, timeZone);
+  return `---\nsouffle_id: ${meeting.id}\nsouffle_mac: ${mac}\ndate: ${date}\n---\n${zones.join("\n")}`;
+}
