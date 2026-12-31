@@ -79,7 +79,9 @@ The `<!-- souffle:... -->` lines are comments, which Obsidian does not show in r
 
 ## One folder for each Mac
 
-If you use the same vault on two Macs, choose a different folder on each one. The folder setting stays on the computer: it is not in the vault, and it is not synced. Each Mac updates its own notes and leaves the notes of the other alone.
+If you use the same vault on two Macs, choose a different folder on each one. The folder setting stays on the computer: it is not in the vault, and it is not synced. Each Mac updates its own notes and leaves the notes of the other alone. Choose two separate folders, not one inside the other.
+
+To change the folder, use "Change" in the plugin settings.
 
 To move to a new Mac, choose the folder of the old one. The new Mac then goes on with the same notes.
 
@@ -93,7 +95,7 @@ A note has five sections: title, summary, decisions, action items and transcript
 - **Ticked action items stay ticked.** If a ticked item is no longer in Soufflé, the whole section is kept.
 - **You can rename or move a note.** The plugin finds it again by its `souffle_id` property.
 - **You can delete a section**, with its two marker lines. It does not come back.
-- **You can delete a note.** It does not come back, unless you select "Deleted notes" in the plugin settings.
+- **You can delete a note.** It does not come back, unless you select "Deleted notes" in the plugin settings. It can also come back once if Obsidian loses the data it keeps on this computer, for example after you reinstall it.
 
 Do not edit the marker lines. If they are damaged, the plugin leaves the section alone and tells you.
 
@@ -121,13 +123,15 @@ In your vault, it reads all Markdown notes to find the ones that belong to a mee
 
 - The plugin makes no network request. It has no account, no payment, no ads and no telemetry.
 - It asks for the title, times, summary, decisions, action items and transcript of meetings. It never asks for your dictations.
-- It writes notes in your vault. On this computer, outside the vault, it keeps the folder you chose, a random id for the computer, and the ids of the meetings it filed.
+- It writes notes in your vault. On this computer, outside the vault, it keeps the folder you chose, a random id for the computer, the ids of the meetings it filed, and the random ids of computers whose notes it took over.
 - It does not write titles, text or paths in the developer console.
-- Text from a meeting is made harmless in the note: images, HTML, code, tags and note links in it stay plain text. A web address written in full can still show as a link.
+- Text from a meeting is made harmless in the note: images, HTML, code, tags and note links in it stay plain text. An address written in full, such as `https://example.com`, can still show as a link.
 
 ## Known limits
 
 - Do not type in a note while it is being updated. The plugin does not write in a note that has unsaved text, but a key pressed in the few milliseconds of the update itself could be lost.
+- If you edit a note in a canvas card or in a hover preview during an import, the update of that note may be undone. Your text stays, and the next import brings the update again.
+- If one of your notes cannot be read, the import creates no new note until it can, so that no meeting gets two notes.
 - Another program that writes in the same note at the same instant, such as a sync tool, can conflict with the update.
 - A change of white space alone inside a section does not count as an edit, and may be replaced.
 - The cursor may move in an open note that is updated.

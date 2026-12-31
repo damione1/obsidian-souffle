@@ -36,12 +36,16 @@ Out: dictation into a note, transcription of audio files, writing back to Souffl
 **There is no `data.json`.** `loadData` and `saveData` are never called, because that file travels with the vault. State goes through `App.loadLocalStorage` and `App.saveLocalStorage` (since Obsidian 1.8.7, "for this vault", kept in the app on this computer and not in the vault), under one key, `meeting-filer`:
 
 ```json
-{ "folder": "Meetings", "mac": "4f1c2a9e", "filed": ["7c0e5b0e-3f43-4a55-9b1a-0d8f4a4f2c11"] }
+{ "folder": "Meetings", "mac": "4f1c2a9e", "filed": ["7c0e5b0e-3f43-4a55-9b1a-0d8f4a4f2c11"], "taken": [] }
 ```
 
 - `folder`: absent until the person chooses it.
 - `mac`: 8 random hexadecimal characters, made with the first folder choice. Not derived from the computer or the person. At least one of them is `a`, `b`, `c`, `d` or `f`: a value such as `00012345` or `1234e567` is a number in YAML, and Obsidian would change it when the person edits the properties.
 - `filed`: ids of meetings this Mac has filed. Its only use is to remember a note deleted on purpose. Saved after each creation and at the end of a run.
+
+- `taken`: `souffle_mac` values of other computers, or former ones of this computer, whose notes this computer has taken over (5.3).
+
+Obsidian drops the error when its local storage is full. So the state is read back after each saving and compared: a difference counts as a failure to save (section 6).
 
 A value with the wrong shape is treated as absent. The documentation does not say what happens to this storage when a vault is moved or renamed. The plugin does not rely on it: losing it costs one question (the folder) and the memory of deletions, never text and never a duplicate of a note that is in the vault (section 5.3).
 
@@ -56,13 +60,13 @@ When `folder` is absent, the command opens a dialog before anything is written:
 
 A person who moves to a new Mac, or whose storage was lost, types the former folder to go on with the same notes.
 
-Folder check, in the dialog and in the settings: apply `normalizePath`, then refuse an empty path or `/`, any part that starts with `.`, any of `* " \ < > : | ? # ^ [ ]`, and a path where a file exists. Message: `Choose a folder inside the vault. Its name cannot start with a dot or contain * " \ < > : | ? # ^ [ ]`. Hidden folders are refused because Obsidian does not list their notes, which would cause duplicates.
+Folder check of the dialog, which the settings use too: apply `normalizePath`, then refuse an empty path or `/`, any part that starts with `.`, any of `* " \ < > : | ? # ^ [ ]`, and a path where a file exists. Message: `Choose a folder inside the vault. Its name cannot start with a dot or contain * " \ < > : | ? # ^ [ ]`. Hidden folders are refused because Obsidian does not list their notes, which would cause duplicates.
 
 ### 3.4 Settings tab
 
-Use `getSettingDefinitions()`, and override `getControlValue` and `setControlValue` to use local storage.
+Use `getSettingDefinitions()`. No item is a control that Obsidian saves by itself: a text control is saved at each key, so an import could use a half typed name, and an emptied field would leave its first letter as the folder.
 
-1. `Folder on this computer`. Description: `New meetings are filed here. This applies to this computer only and is not synced with the vault. Notes already filed stay where they are and are still updated.` Empty until chosen.
+1. `Folder on this computer`. Description: `New meetings are filed here. This applies to this computer only and is not synced with the vault. Notes already filed stay where they are and are still updated.` It shows the folder, or `Not chosen yet`, and a button `Change`. The button opens the dialog of 3.3, prefilled with the folder if there is one, with a button `Save` in place of `Import`. Only `Save` changes the state. A chosen folder cannot be emptied.
 2. `Deleted notes`, an action. Description: `The import does not bring back notes you deleted. Select this to forget the deletions: the next import creates those notes again.` It empties `filed`, then shows `The next import will bring back deleted notes.` While an import runs it does nothing and shows `An import is running. Try again when it ends.`
 
 A folder change during an import applies to the next one.
@@ -93,12 +97,13 @@ Import finished. 3 new, 2 updated, 335 unchanged.
 2 meetings left out: their notes are no longer in the vault. See the plugin settings to bring them back.
 4 meetings left alone: another folder of this vault already has them.
 2 notes need your attention.
+1 note could not be read. No new note was created: new meetings wait until it can be read.
 1 meeting could not be imported.
 ```
 
 On the first line, "unchanged" counts the notes that were read and compared and needed no writing. It includes a note whose only news is a kept section, and not one that was refused as a whole.
 
-`Details` appears for lines 2, 5 and 6. It opens a modal titled `Import details` that lists each note path or meeting title with its reason. The import never opens this modal itself, so it cannot take the focus from someone who is typing. Words agree in number.
+`Details` appears for lines 2, 5, 6 and 7. It opens a modal titled `Import details` that lists each note path or meeting title with its reason. The import never opens this modal itself, so it cannot take the focus from someone who is typing. Words agree in number.
 
 ### 3.6 File name
 
@@ -106,7 +111,7 @@ On the first line, "unchanged" counts the notes that were read and compared and 
 
 Title for the file, in this order: NFC normalisation; replace control characters and `* " \ / < > : | ? # ^ [ ]` with a space; collapse white space; trim; cut at a character boundary (`Intl.Segmenter`) so that it is at most 180 bytes in UTF-8; trim spaces and dots at the end. If nothing is left: `Meeting`.
 
-If the name is taken in the folder, whoever owns that file, add ` (2)`, ` (3)`, up to 99. Compare without case and in NFC, because the Mac file system does. `Vault.create` throws when the file exists: then check `adapter.exists`, and try the next number if it is true. If the creation of the next number fails too, stop as in section 6, "cannot be written": a full disk can leave an empty file at each try. After 99 names, the meeting counts as one that fails. A file that exists is never opened for writing here.
+If the name is taken in the folder, whoever owns that file, add ` (2)`, ` (3)`, up to 99. Compare without case and in NFC, because the Mac file system does. `Vault.create` throws when the file exists: then check `adapter.exists`, and try the next number if it is true. But first read that file. If it holds the id of the meeting, or the start of the note, or cannot be read, it may be a cut note: stop at once and name it (section 6), because a second try would give two notes with one id. The plugin never deletes it. If the creation of the next number fails too, stop as in section 6, "cannot be written": a full disk can leave an empty file at each try. After 99 names, the meeting counts as one that fails. A file that exists is never opened for writing here.
 
 The file is never renamed or moved afterwards, even if the title changes in Soufflé: the person may have links to it or a system of their own. The heading in the note follows the title.
 
@@ -193,13 +198,17 @@ Point 2 is why damaged markers cannot cause a loss: whatever the markers enclose
 
 Read every file of `getMarkdownFiles()` with `Vault.read`. The metadata cache is not used, so it does not matter whether it is late. Reading 10,000 files of 4 KB took about 0.5 s in a trial outside Obsidian.
 
-A note is a meeting note if its first line is `---` (a BOM is allowed) and a line `souffle_id: <id>` follows before the next line that is `---`, the first zone marker or the end of the file. The id may be quoted and must match `[A-Za-z0-9_-]{1,64}`. `souffle_mac` is read the same way. The YAML does not have to be valid. If several different ids are found, the note counts for each of them and is never written. A zone pasted in another note does not make it a meeting note. Creations of the run are added to the result of the scan. A listed meeting whose id does not match this pattern is never filed, because its note could not be found again: it counts as a meeting that fails (section 6).
+A note is a meeting note if its first line is `---` (a BOM is allowed) and a line `souffle_id: <id>` follows before the next line that is `---`, the first zone marker or the end of the file. The id may be quoted and must match `[A-Za-z0-9_-]{1,64}`. `souffle_mac` is read the same way. The YAML does not have to be valid. If several different ids are found, the note counts for each of them and is never written. A zone pasted in another note does not make it a meeting note. Creations of the run are added to the result of the scan.
+
+**If a note cannot be read**, it may be the note of any meeting. In that run nothing is created, and no meeting is counted as "left out". Notes that were found are still updated. The result says that new meetings wait. A note that is gone from the vault does not count.
+
+A listed meeting whose id does not match this pattern is never filed, because its note could not be found again: it counts as a meeting that fails (section 6).
 
 ### 5.3 Choose the note of a meeting
 
 Ids are random UUIDs (version 4) made by Soufflé, so two databases do not share ids unless one was copied from the other. The import starts from the meetings of this Mac, so notes whose ids are not in its database are never opened for writing, counted or reported. This covers the notes of the other Mac, and meetings deleted in Soufflé: their notes stay as they are.
 
-Among the notes that hold the id, "inside" means in the folder of this computer or below it, and "mine" means outside, with `souffle_mac` equal to the `mac` of this computer. Take the first line that applies:
+Among the notes that hold the id, "inside" means in the folder of this computer or below it, and "mine" means outside, with a `souffle_mac` that is the `mac` of this computer or one of `taken`. Take the first line that applies:
 
 | Notes with this id | Action |
 | --- | --- |
@@ -211,6 +220,8 @@ Among the notes that hold the id, "inside" means in the folder of this computer 
 | None, id in `filed` | Create nothing. Count as "left out". |
 | None, id not in `filed` | Create the note in the folder. Add the id to `filed`. |
 
+**Taking over.** Right after the scan, for each listed meeting with exactly one note inside, add the `souffle_mac` of that note to `taken` if it is not the `mac` of this computer. Doing it before the first meeting makes the result independent of their order. So the notes of an old Mac, or of this Mac before its storage was lost, stay its own when they are moved or when the folder setting changes. Ids in `filed` are not used for this: with a copied database they would be too wide.
+
 When a merge target is found, add its id to `filed`. Create missing folders with `Vault.createFolder`.
 
 What this means in practice:
@@ -221,7 +232,9 @@ What this means in practice:
 | Both Macs use the same folder | Works. Two ids with one file name: the second file gets ` (2)`. If both create the same name before they sync, the sync tool has a conflict, treated in 5.4. This is why the dialog asks for different folders. |
 | One database was copied to the other Mac | Each meeting stays in the note that exists already, and the other Mac leaves it alone. If both filed it before they synced, there are two notes and each Mac updates its own. |
 | Copied database and same folder | Choosing the folder means "these notes are mine": both Macs update the same note, under the same rules. This is also how a new Mac takes over from an old one. It is the only case where a Mac writes in a note made by another. |
-| Local storage lost, plugin reinstalled | The dialog comes back. With the same folder, all its notes are found and updated. Notes moved elsewhere are left alone, not duplicated. Notes deleted on purpose come back once: no memory of them exists. |
+| Local storage lost, plugin reinstalled | The dialog comes back. With the same folder, all its notes are found and updated. Notes moved elsewhere are updated too if at least one note with the same former `mac` is still in the folder, and are left alone if not. They are never duplicated. Notes deleted on purpose come back once: no memory of them exists. |
+| One folder inside the folder of the other Mac, or a note of the other Mac moved into the folder of this one | To avoid. With a copied database, this Mac sees those notes as its own, takes over the `mac` of the other one, and then also updates its other notes of meetings that have no note here, under the same rules. Only text of the plugin changes. The README asks for separate folders. |
+| A note cannot be read | Nothing is created in that run (5.2), so no duplicate. |
 | A note is not synced yet | On this Mac's own notes, `filed` prevents a second one. |
 | The person removed `souffle_id` | It is an ordinary note now. With the id in `filed`, no new note is made. |
 
@@ -277,6 +290,8 @@ Line 3 matters because Soufflé clears decisions and action items when a finishe
 
 `Vault.process` guarantees that the file does not change between its read and its write within Obsidian, and its callback is synchronous. **It does not guarantee** anything against another program that writes at the same instant, nor for a key pressed in the few milliseconds between the callback and the reload of the editor. These two gaps are accepted and named in the README ("do not type in a note while it is being updated").
 
+**Known limit.** The editor check sees Markdown tabs only. An edit in a canvas card or in a hover preview is not seen as unsaved text. In the code of Obsidian, such an editor then saves its own copy over the update. The text of the person wins, the update is undone although the result says "updated", and the next import repairs it. The README names this.
+
 The guidelines prefer the `Editor` API for the active note. The plugin uses `Vault.process` for all notes, so that there is one path to prove safe. The cursor may move in an open note that is updated.
 
 ## 6. Errors
@@ -298,10 +313,12 @@ Errors that stop the import show a lasting notice. Only the last column says wha
 | No answer in time | section 7 | `Soufflé did not answer. The import stopped. Run it again to continue.` | Meetings done before |
 | Answer that is not valid JSON-RPC, or server ended early | | `Soufflé gave an answer the plugin cannot read. The import stopped.` | Meetings done before |
 | Folder or new note cannot be written | `createFolder` or `create` throws, and the file does not exist | `Could not write in the folder "X". Check its permissions and the free space. The import stopped.` | Meetings done before |
-| One note cannot be read or updated | `read` or `process` throws | in details: `PATH: could not update this note.` The import goes on. | The other meetings |
+| A note cannot be read in the scan | `read` throws, and the note is still in the vault | in details: `PATH: could not read this note.` and line 6 of the result | Updates only, no new note (5.2) |
+| New note cut | `create` throws, and the file holds the id of the meeting or the start of the note | `The note "PATH" may be incomplete. Check it and the free space. If it is cut, delete it. Then import again. The import stopped.` | Meetings done before, and that file |
+| One found note cannot be updated | `read` or `process` throws | in details: `PATH: could not update this note.` The import goes on. | The other meetings |
 | Too many notes with one name | 99 names are taken | in details: `TITLE: There are already 99 notes with this name.` The import goes on. | The other meetings |
 | Anything else | an error the plugin does not expect | `Something went wrong. The import stopped. Run it again to continue.` | Meetings done before |
-| Local storage cannot be saved | `saveLocalStorage` throws | `The plugin could not save its state on this Mac.` If this happens on the folder choice, the import does not start. | Notes stay valid |
+| Local storage cannot be saved | the state read back is not the one saved | `The plugin could not save its state on this Mac.` If this happens on the folder choice, the import does not start. | Notes stay valid |
 
 When the import stops after some notes were written, the text is followed by the first line of the result, which starts with `Import stopped.` The person's texts are never replaced by the server's own error text, which speaks to developers.
 
@@ -425,7 +442,7 @@ test/                     tests, fake server, memory vault, fixture database
 | `@types/node` | Types |
 | `eslint`, `typescript-eslint`, `eslint-plugin-obsidianmd` | The checks of the catalogue review |
 
-Tests run with `node --test` on the TypeScript files (Node 24 removes the types itself, so use only syntax it can erase) and use `node:sqlite`. Scripts: `build`, `lint`, `typecheck`, `test`.
+Tests run with `node --test` on the TypeScript files (Node 24 removes the types itself, so use only syntax it can erase) and use `node:sqlite`. Scripts: `build`, `lint`, `typecheck`, `test`. A test that takes more than 60 seconds fails, so a hang is a failure.
 
 ## 11. Tests
 
@@ -436,7 +453,7 @@ Tests run with `node --test` on the TypeScript files (Node 24 removes the types 
 5. **Client** (`client`): fake server, a Node script started with `process.execPath`. It can answer in small pieces cut inside characters, send a very large line, send invalid JSON, stay silent, exit with code 1 and a message, ignore the end of stdin.
 6. **Folder on disk** (`disk`): the same import on a `VaultPort` over a temporary folder, to check real bytes.
 7. **Real server** (`server`): skipped when `/Applications/Soufflé.app/Contents/MacOS/souffle-mcp` is absent or the version in the app's `Info.plist` is below 0.24.0.
-8. **Built plugin** (`plugin`): the bundle, loaded with a pretend `obsidian` module and a `spawn` that always fails. Command, settings, state, and how the server would be started.
+8. **Built plugin** (`plugin`): the bundle, run in a pretend Obsidian with the fake server of test 5. Command, folder dialog, settings, state, `Vault.process` when there is nothing to write, unsaved text, names without case, Stop, unload.
 
 **Safety of test 7.** The server reads the person's real database when `SOUFFLE_DB` is not set. Only one test helper may start it. Before starting, the helper resolves real paths and throws unless `SOUFFLE_DB` is an existing file inside a folder that it made itself with `mkdtemp` in `os.tmpdir()`. It also sets `HOME` to that folder. The refusal has its own tests: value absent, empty, outside, and a link that leads outside. The folder is deleted at the end.
 
@@ -498,21 +515,21 @@ Use `{}` and `[]` for the profile and the sessions, dates like `2026-12-30T13:05
 | A11 | Two notes with one id in the folder: neither is written, both are named. A copy outside the folder is ignored | import |
 | A12 | An existing file at the target path is unchanged and the new note gets a number | import, disk |
 | A13 | Properties, tags and invalid YAML are unchanged after an update, and the note is still recognised | merge, identity |
-| A14 | Markers, `---`, headings, fences, comments, links, images, tags, HTML and template signs from the source stay plain text, and the note is stable at the next import | render, merge, M2 |
+| A14 | Markers, `---`, headings, fences, comments, links, images, tags, HTML and template signs from the source stay plain text, and the note is stable at the next import. Exception: a full address such as `https://example.com` may stay clickable. It loads nothing by itself | render, merge, M2 |
 | A15 | A note with CRLF, trailing spaces or NFD text counts as unedited, and an update keeps CRLF | merge |
 | A16 | With an unchanged source, no write function is called | import, M4 |
-| A17 | A change between read and process is kept; a note with unsaved text is not written, and is reported | import, M5 |
+| A17 | A change between read and process is kept; a note with unsaved text is not written, and is reported | import, plugin, M5 |
 | A18 | A meeting deleted in Soufflé, or a section emptied there, changes nothing in the note | import, merge |
 | A19 | Import works and makes no duplicate without the metadata cache | import (the port has no cache) |
 | A20 | With state lost and the same folder chosen, no duplicate appears and notes are updated | devices |
-| A21 | Stop, unload or a server failure at any point leaves whole notes only, and the next import finishes the work without duplicates | import, client, M7 |
+| A21 | Stop, unload or a server failure at any point leaves whole notes only, and the next import finishes the work without duplicates | import, plugin, client, M7 |
 | A22 | A note with sync conflict markers is not written, and is reported | merge, import |
-| A23 | The folder is asked before the first write on each computer; cancel writes nothing; no `data.json` is created | import, M2, M8, M10 |
+| A23 | The folder is asked before the first write on each computer; cancel writes nothing; no `data.json` is created | import, plugin, M2, M8, M10 |
 | A24 | Two devices with different meetings and folders: an import on one leaves the notes of the other identical and does not count or report them | devices, M10 |
 | A25 | Two devices, same folder, two ids, one file name: two files | devices |
 | A26 | Two devices with a copied database: a note filed by one is neither changed nor doubled by the other when folders differ; if both filed it, each updates its own | devices |
 | A27 | Each error of section 6 shows its text and leaves what the table says; one bad meeting does not stop the others | client, import, server |
-| A28 | Large answers and answers in pieces are read; the server process has always ended after an import, a stop, a time out and an unload | client, server, M7 |
+| A28 | Large answers and answers in pieces are read; the server process has always ended after an import, a stop, a time out and an unload | client, plugin, server, M7 |
 | A29 | Only `list_meetings` and `get_meeting` are called; the child gets `HOME` only; nothing personal is logged | client, import |
 | A30 | A second import cannot start while one runs, dialog included | import |
 | A31 | The test launcher refuses a database outside its temporary folder | server |
