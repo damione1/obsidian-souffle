@@ -307,7 +307,7 @@ When the import stops after some notes were written, the text is followed by the
 
 ## 7. Reading meetings
 
-One module, `src/source/souffle.ts`, hides everything about Soufflé behind this interface:
+One module, `src/source/souffle.ts`, hides everything about Soufflé behind this interface. It also takes an `AbortSignal`, which ends the server at once on unload.
 
 ```ts
 interface MeetingSource {
@@ -395,16 +395,20 @@ README, in simple English: what it does; requirements (macOS, Obsidian 1.13, Sou
 Rule: nothing in `src/core` or `src/source` imports `obsidian`. The core works on two interfaces, `MeetingSource` and `VaultPort` (list, read, process, create, create folder, exists, editor text of a path), plus a clock and a time zone given as arguments.
 
 ```text
-manifest.json  versions.json  package.json  package-lock.json  tsconfig.json
+manifest.json  versions.json  package.json  package-lock.json  .npmrc  tsconfig.json
 esbuild.config.mjs  eslint.config.mjs  .gitignore  LICENSE  README.md
 src/main.ts               plugin class, command, unload
 src/obsidian/vault.ts     VaultPort on the Obsidian API
 src/obsidian/state.ts     local storage of this computer
 src/obsidian/ui.ts        folder dialog, progress, result, details
 src/obsidian/settings.ts  settings tab
+src/core/ports.ts         MeetingSource, VaultPort and the shapes they share
 src/core/import.ts        course of an import, counts
+src/core/messages.ts      texts of the result and of the errors
+src/core/state.ts         shape of the state, id of a computer
 src/core/identity.ts      scan and choice of the note
-src/core/merge.ts         markers, fingerprints, merge
+src/core/zones.ts         names of the zones, markers, fingerprints
+src/core/merge.ts         merge
 src/core/render.ts        meeting to zones, new note
 src/core/filename.ts      file name, folder check
 src/source/souffle.ts     MeetingSource, client, process
@@ -432,6 +436,7 @@ Tests run with `node --test` on the TypeScript files (Node 24 removes the types 
 5. **Client** (`client`): fake server, a Node script started with `process.execPath`. It can answer in small pieces cut inside characters, send a very large line, send invalid JSON, stay silent, exit with code 1 and a message, ignore the end of stdin.
 6. **Folder on disk** (`disk`): the same import on a `VaultPort` over a temporary folder, to check real bytes.
 7. **Real server** (`server`): skipped when `/Applications/Soufflé.app/Contents/MacOS/souffle-mcp` is absent or the version in the app's `Info.plist` is below 0.24.0.
+8. **Built plugin** (`plugin`): the bundle, loaded with a pretend `obsidian` module and a `spawn` that always fails. Command, settings, state, and how the server would be started.
 
 **Safety of test 7.** The server reads the person's real database when `SOUFFLE_DB` is not set. Only one test helper may start it. Before starting, the helper resolves real paths and throws unless `SOUFFLE_DB` is an existing file inside a folder that it made itself with `mkdtemp` in `os.tmpdir()`. It also sets `HOME` to that folder. The refusal has its own tests: value absent, empty, outside, and a link that leads outside. The folder is deleted at the end.
 
