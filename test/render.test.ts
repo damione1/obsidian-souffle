@@ -131,7 +131,7 @@ test("long runs of white space do not take long", () => {
   assert.ok(merge(note, { ...strange, title: "New", actionItems: [...strange.actionItems, { text: "b", owner: null }] }).text.includes("# New"));
   assert.equal(fileNames(strange, PARIS).next().value, "2026-12-30 a b c.md");
   readIdentity(`---\n<!--${spaces}\nsouffle_id:${spaces}x y\n`);
-  assert.ok(performance.now() - started < 10_000);
+  assert.ok(performance.now() - started < 2_000);
 });
 
 test("a hostile meeting gives a note that is stable at the next import", () => {

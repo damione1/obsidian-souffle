@@ -48,7 +48,7 @@ function renderMarkdown(source: string, name: string): string {
   const isText = (line: string) => line !== "";
   const lines = all.slice(Math.max(0, all.findIndex(isText)), all.findLastIndex(isText) + 1);
   const first = HEADING.exec(lines[0] ?? "");
-  if (first && (first[2] ?? "").replace(/[ \t]+#+$/, "").trim().toLowerCase() === name) lines.shift();
+  if (first && new RegExp(`^${name}(?:[ \\t]+#+)?$`, "i").test((first[2] ?? "").trim())) lines.shift();
 
   const escapeInline = (text: string) => text.replace(/[\\`[%$^~]|#(?=\S)/g, "\\$&");
   return lines
