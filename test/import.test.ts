@@ -416,6 +416,7 @@ async function interruptEverywhere(interrupt: (device: Device) => void, check: (
     const device = new Device(vault, meetings.slice(0, 2));
     await device.import();
     device.source.meetings = meetings.map(changed);
+    device.storage = JSON.stringify({ ...device.state, folder: "New/Deep" });
     const old = vault.snapshot();
     vault.writes.length = 0;
     let passed = 0;
@@ -433,7 +434,7 @@ async function interruptEverywhere(interrupt: (device: Device) => void, check: (
     if (writesAtInterrupt === -1) break;
     interruptions++;
     check(shown);
-    assert.ok(vault.writes.length <= writesAtInterrupt + 1, `place ${place}: a write started after the interruption`);
+    assert.equal(vault.writes.length, writesAtInterrupt, `place ${place}: a write started after the interruption`);
     const mac = device.state.mac ?? "";
     const whole = new Set([...Object.values(old), ...meetings.map((meeting) => newNote(changed(meeting), mac, PARIS))]);
     for (const [path, text] of Object.entries(vault.snapshot())) assert.ok(whole.has(text), `place ${place}: ${path} is not whole`);

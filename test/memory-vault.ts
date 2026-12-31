@@ -1,7 +1,7 @@
 import { pathKey } from "../src/core/filename.ts";
 import type { VaultPort } from "../src/core/ports.ts";
 
-type Operation = "read" | "process" | "create" | "createFolder";
+type Operation = "read" | "process" | "create" | "createFolder" | "exists";
 
 /** A vault in memory that behaves like the file system of a Mac: case is kept, and does not count. */
 export class MemoryVault implements VaultPort {
@@ -84,6 +84,7 @@ export class MemoryVault implements VaultPort {
 
   async exists(path: string): Promise<boolean> {
     await Promise.resolve();
+    this.before("exists", path);
     return this.files.has(pathKey(path)) || this.folders.has(pathKey(path));
   }
 
