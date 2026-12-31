@@ -170,7 +170,7 @@ Titles, summaries and transcripts may contain anything, including text that came
 **Summary** (Markdown written by a model): keep headings, lists and emphasis.
 - Drop the first line if it is a heading whose text is `Summary`, without regard to case. Stored summaries usually start with it.
 - Move the other headings down one level, with a result between 3 and 6.
-- Add `\` before each of `` ` [ % $ ^ ~ ``, and before `#` followed by a character that is not a space. This removes links, images, comments, code, maths, tags and block ids.
+- Add `\` before each of `` \ ` [ % $ ^ ~ ``, and before `#` followed by a character that is not a space. This removes links, images, comments, code, maths, tags and block ids. The backslash is in the list because a `\` already in the source would otherwise cancel the one that is added, and make the sign active.
 - Add `\` before the first character of a line made only of `-`, `=` or `*` or `_` and spaces, and of a line that starts with seven `>`.
 
 Template syntax such as `{{title}}` stays as plain text: Obsidian expands it only when a person inserts a template.
