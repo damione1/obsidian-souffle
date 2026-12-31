@@ -5,6 +5,11 @@ import type { StatePort, VaultPort } from "../core/ports.ts";
 import { saveState, withFolder } from "../core/state.ts";
 import type { ObsidianUi } from "./ui.ts";
 
+const FOLDER = {
+  name: "Folder on this computer",
+  desc: "New meetings are filed here. This applies to this computer only and is not synced with the vault. Notes already filed stay where they are and are still updated.",
+};
+
 export interface SettingsTools {
   state: StatePort;
   vault: VaultPort;
@@ -23,8 +28,7 @@ export class MeetingFilerSettings extends PluginSettingTab {
   override getSettingDefinitions(): SettingDefinitionItem[] {
     return [
       {
-        name: "Folder on this computer",
-        desc: "New meetings are filed here. This applies to this computer only and is not synced with the vault. Notes already filed stay where they are and are still updated.",
+        ...FOLDER,
         render: (setting) => this.#renderFolder(setting),
       },
       {
@@ -37,6 +41,7 @@ export class MeetingFilerSettings extends PluginSettingTab {
 
   /** A text field here would be saved at each key, and an import could use a half typed name. */
   #renderFolder(setting: Setting): void {
+    setting.setName(FOLDER.name).setDesc(FOLDER.desc);
     const shown = setting.controlEl.createSpan();
     const show = () => shown.setText(this.#tools.state.load().folder ?? "Not chosen yet");
     show();

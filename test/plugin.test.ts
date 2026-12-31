@@ -178,6 +178,8 @@ test("the folder setting changes only when the dialog is confirmed", async () =>
     assert.equal(folder.name, "Folder on this computer");
     const row = new FakeSetting(new FakeElement());
     (folder.render as unknown as (setting: FakeSetting) => void)(row);
+    assert.equal(row.infoEl.texts()[0], folder.name);
+    assert.match(row.infoEl.texts()[1] ?? "", /^New meetings are filed here\./);
     const shown = () => row.controlEl.children[0]?.text;
     assert.equal(shown(), "Not chosen yet");
 

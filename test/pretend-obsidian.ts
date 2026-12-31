@@ -70,9 +70,14 @@ class FakeButton {
 }
 
 export class FakeSetting {
+  readonly infoEl: FakeElement;
   readonly controlEl: FakeElement;
-  constructor(parent: FakeElement) { this.controlEl = parent.createDiv(); }
-  setName(name: string) { this.controlEl.createDiv({ text: name }); return this; }
+  constructor(parent: FakeElement) {
+    this.infoEl = parent.createDiv();
+    this.controlEl = parent.createDiv();
+  }
+  setName(name: string) { this.infoEl.createDiv({ text: name }); return this; }
+  setDesc(text: string) { this.infoEl.createDiv({ text }); return this; }
   addText(use: (text: FakeText) => void) {
     const text = new FakeText();
     this.controlEl.append(text.inputEl);
