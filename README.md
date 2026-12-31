@@ -79,7 +79,7 @@ The `<!-- souffle:... -->` lines are comments, which Obsidian does not show in r
 
 ## One folder for each Mac
 
-If you use the same vault on two Macs, choose a different folder on each one. The folder setting stays on the computer: it is not in the vault, and it is not synced. Each Mac updates its own notes and leaves the notes of the other alone. Choose two separate folders, not one inside the other.
+If you use the same vault on two Macs, choose a different folder on each one. The folder setting stays on the computer: it is not in the vault, and it is not synced. Each Mac updates its own notes and leaves the notes of the other alone. Choose two separate folders, not one inside the other. If both Macs have a copy of the same Soufflé data and you import once into the folder of the other Mac, this Mac goes on updating the notes of the other, even after you choose another folder.
 
 To change the folder, use "Change" in the plugin settings.
 

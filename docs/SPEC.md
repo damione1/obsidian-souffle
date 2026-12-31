@@ -208,7 +208,7 @@ A listed meeting whose id does not match this pattern is never filed, because it
 
 Ids are random UUIDs (version 4) made by Soufflé, so two databases do not share ids unless one was copied from the other. The import starts from the meetings of this Mac, so notes whose ids are not in its database are never opened for writing, counted or reported. This covers the notes of the other Mac, and meetings deleted in Soufflé: their notes stay as they are.
 
-Among the notes that hold the id, "inside" means in the folder of this computer or below it, and "mine" means outside, with a `souffle_mac` that is the `mac` of this computer or one of `taken`. Take the first line that applies:
+Among the notes that hold the id, "inside" means in the folder of this computer or below it, and "mine" means outside, with the `mac` of this computer as `souffle_mac`. If there is no such note, "mine" means outside, with a `souffle_mac` in `taken`. So a note of this computer always comes before one it has taken over. Take the first line that applies:
 
 | Notes with this id | Action |
 | --- | --- |
@@ -220,7 +220,9 @@ Among the notes that hold the id, "inside" means in the folder of this computer 
 | None, id in `filed` | Create nothing. Count as "left out". |
 | None, id not in `filed` | Create the note in the folder. Add the id to `filed`. |
 
-**Taking over.** Right after the scan, for each listed meeting with exactly one note inside, add the `souffle_mac` of that note to `taken` if it is not the `mac` of this computer. Doing it before the first meeting makes the result independent of their order. So the notes of an old Mac, or of this Mac before its storage was lost, stay its own when they are moved or when the folder setting changes. Ids in `filed` are not used for this: with a copied database they would be too wide.
+**Taking over.** Right after the scan, for each listed meeting with exactly one note inside, add the `souffle_mac` of that note to `taken` if it is not the `mac` of this computer. The note must have exactly one `souffle_id` and one `souffle_mac`: with several, it is a mix of notes and proves nothing. Doing it before the first meeting makes the result independent of their order. So the notes of an old Mac, or of this Mac before its storage was lost, stay its own when they are moved or when the folder setting changes. Ids in `filed` are not used for this: with a copied database they would be too wide.
+
+**A takeover is not undone.** If the folder of the other Mac was chosen by mistake and an import ran, choosing another folder later does not remove its `mac` from `taken`. With a copied database, this computer goes on updating the notes of the other Mac, for meetings that have no note of its own. This cannot be told apart from a new Mac that takes over from an old one. The README says so.
 
 When a merge target is found, add its id to `filed`. Create missing folders with `Vault.createFolder`.
 
@@ -231,7 +233,7 @@ What this means in practice:
 | Both Macs recorded the same meeting | Two ids, so two notes, one in each folder. |
 | Both Macs use the same folder | Works. Two ids with one file name: the second file gets ` (2)`. If both create the same name before they sync, the sync tool has a conflict, treated in 5.4. This is why the dialog asks for different folders. |
 | One database was copied to the other Mac | Each meeting stays in the note that exists already, and the other Mac leaves it alone. If both filed it before they synced, there are two notes and each Mac updates its own. |
-| Copied database and same folder | Choosing the folder means "these notes are mine": both Macs update the same note, under the same rules. This is also how a new Mac takes over from an old one. It is the only case where a Mac writes in a note made by another. |
+| Copied database and same folder | Choosing the folder means "these notes are mine": both Macs update the same note, under the same rules. This is also how a new Mac takes over from an old one. Only a Mac that has taken over, here or as in the row on folders below, writes in a note made by another. |
 | Local storage lost, plugin reinstalled | The dialog comes back. With the same folder, all its notes are found and updated. Notes moved elsewhere are updated too if at least one note with the same former `mac` is still in the folder, and are left alone if not. They are never duplicated. Notes deleted on purpose come back once: no memory of them exists. |
 | One folder inside the folder of the other Mac, or a note of the other Mac moved into the folder of this one | To avoid. With a copied database, this Mac sees those notes as its own, takes over the `mac` of the other one, and then also updates its other notes of meetings that have no note here, under the same rules. Only text of the plugin changes. The README asks for separate folders. |
 | A note cannot be read | Nothing is created in that run (5.2), so no duplicate. |
@@ -496,7 +498,7 @@ Use `{}` and `[]` for the profile and the sessions, dates like `2026-12-30T13:05
 - M8. In the vault, no `data.json` exists in the plugin folder.
 - M9. Close the vault, rename its folder, open it again. Look at the folder setting and note whether it survived. Import: no duplicate, whether or not the dialog came back.
 - M10. Second Mac, or a copy of the vault folder opened as another vault on the same Mac. The folder setting is empty there. Import: the dialog proposes `Meetings 2`. On a second Mac, the notes of the first are unchanged. On the same Mac the ids are the same, so all meetings are "left alone".
-- M11. Settings screen: texts of 3.4, and the check of a folder that starts with a dot.
+- M11. Settings screen: texts of 3.4, the `Change` button with its dialog and `Save`, and the check of a folder that starts with a dot.
 
 ## 12. Acceptance criteria
 
