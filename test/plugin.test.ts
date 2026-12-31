@@ -1,150 +1,234 @@
 import assert from "node:assert/strict";
-import { createRequire } from "node:module";
-import { fileURLToPath } from "node:url";
 import { test } from "node:test";
-import { runInNewContext } from "node:vm";
-import { build } from "esbuild";
-import type { SettingDefinitionItem } from "obsidian";
-import { aMeeting } from "./device.ts";
-import { newNote } from "../src/core/render.ts";
-import { MemoryVault } from "./memory-vault.ts";
+import type { Script } from "./fake-server.ts";
+import { fakeServer, rawMeeting, type FakeServer } from "./fake-source.ts";
+import { code, FakeElement, FakeSetting, PretendObsidian } from "./pretend-obsidian.ts";
 
-/** Stand-in for the few elements of the interface that a notice needs. */
-class FakeElement {
-  text = "";
-  children: FakeElement[] = [];
-  createDiv(options?: { text: string }) { return this.createEl("div", options); }
-  createEl(_tag: string, options?: { text?: string }) {
-    const child = new FakeElement();
-    child.text = options?.text ?? "";
-    this.children.push(child);
-    return child;
+const START = "2026-12-30T13:05:00+00:00";
+const NOTE = "Meetings/2026-12-30 Meeting a.md";
+const STATE = { folder: "Meetings", mac: "4f1c2a9e", filed: [], taken: [] };
+const meetings = (...ids: string[]) => ids.map((id) => rawMeeting(id, START));
+
+/** The built plugin in a pretend Obsidian, with a fake server in place of the one of the app. */
+async function withPlugin(script: Script, use: (obsidian: PretendObsidian, server: FakeServer) => Promise<void>): Promise<void> {
+  const server = fakeServer(script);
+  try {
+    await use(new PretendObsidian(server.start), server);
+  } finally {
+    server.remove();
   }
-  setText(text: string) { this.text = text; }
-  addEventListener() { /* nothing is clicked in these tests */ }
-  all(): string[] { return [this.text, ...this.children.flatMap((child) => child.all())].filter((text) => text !== ""); }
 }
 
-const { outputFiles } = await build({
-  entryPoints: [fileURLToPath(new URL("../src/main.ts", import.meta.url))],
-  bundle: true,
-  format: "cjs",
-  platform: "node",
-  external: ["obsidian"],
-  write: false,
-});
-const code = outputFiles[0]?.text ?? "";
-
-interface Command { id: string; name: string; callback: () => void; hotkeys?: unknown }
-interface Tab {
-  getSettingDefinitions(): SettingDefinitionItem[];
-  getControlValue(key: string): unknown;
-  setControlValue(key: string, value: unknown): void;
-}
-
-/** Loads the built plugin in a pretend Obsidian. No process can be started from it. */
-function load(vault: MemoryVault, stored: unknown) {
-  const storage = new Map<string, string>([["meeting-filer", JSON.stringify(stored)]]);
-  const commands: Command[] = [];
-  const tabs: Tab[] = [];
-  const notices: FakeElement[] = [];
-  const spawned: unknown[][] = [];
-  const file = (path: string) => (vault.files.has(path.normalize("NFC").toLowerCase()) ? { path } : null);
-  const app = {
-    loadLocalStorage: (key: string): unknown => JSON.parse(storage.get(key) ?? "null"),
-    saveLocalStorage: (key: string, value: unknown) => void storage.set(key, JSON.stringify(value)),
-    workspace: { onLayoutReady: (ready: () => void) => ready(), iterateAllLeaves: () => undefined },
-    vault: {
-      getMarkdownFiles: () => vault.list().map((path) => ({ path })),
-      getFiles: () => vault.paths().map((path) => ({ path })),
-      getFileByPath: file,
-      read: ({ path }: { path: string }) => vault.read(path),
-      process: ({ path }: { path: string }, change: (text: string) => string) => vault.process(path, change),
-    },
-  };
-  class Plugin {
-    app = app;
-    addCommand(command: Command) { commands.push(command); }
-    addSettingTab(tab: Tab) { tabs.push(tab); }
-    loadData() { throw new Error("data.json must not be read"); }
-    saveData() { throw new Error("data.json must not be written"); }
-  }
-  class Notice {
-    messageEl = new FakeElement();
-    constructor(text: string) { this.messageEl.text = text; notices.push(this.messageEl); }
-    hide() { /* nothing to hide */ }
-  }
-  const obsidian = {
-    Plugin,
-    Notice,
-    PluginSettingTab: class { app = app; },
-    Modal: class {},
-    Setting: class {},
-    MarkdownView: class {},
-    Platform: { isMacOS: true },
-    normalizePath: (path: string) => path.replace(/[\\/]+/g, "/").replace(/^\/|\/$/g, "").normalize("NFC") || "/",
-  };
-  const nodeRequire = createRequire(import.meta.url);
-  const pretend: Record<string, unknown> = {
-    obsidian,
-    "node:child_process": { spawn: (...args: unknown[]) => { spawned.push(args); throw new Error("not in tests"); } },
-    "node:fs": { existsSync: () => true },
-    "node:os": { homedir: () => "/Users/alice" },
-  };
-  const module = { exports: {} as { default: new () => { onload(): void; onunload(): void } } };
-  const window = { setTimeout, clearTimeout };
-  runInNewContext(code, { module, exports: module.exports, require: (name: string) => pretend[name] ?? (nodeRequire(name) as unknown), window, console, Buffer, AbortController, Intl });
-  const plugin = new module.exports.default();
-  plugin.onload();
-  return { plugin, commands, tab: tabs[0] as Tab, notices, spawned, stored: () => JSON.parse(storage.get("meeting-filer") ?? "null") as Record<string, unknown> };
-}
-
-const STATE = { folder: "Meetings", mac: "4f1c2a9e", filed: ["a"] };
+const hasEnded = ({ children }: FakeServer) => children.every((child) => child.exitCode !== null || child.signalCode !== null);
 
 test("the built plugin adds one command without a hotkey, and never uses data.json", () => {
-  const { commands, plugin } = load(new MemoryVault(), STATE);
+  const { commands, plugin } = new PretendObsidian(() => assert.fail("no process is needed"));
   assert.deepEqual(commands.map(({ id, name, hotkeys }) => [id, name, hotkeys]), [["import-meetings", "Import meetings", undefined]]);
   plugin.onunload();
   assert.doesNotMatch(code, /loadData|saveData|data\.json/);
 });
 
 test("the command starts the server of the installed app with HOME only, and shows why it cannot go on", async () => {
-  const vault = new MemoryVault();
-  vault.put("Meetings/a.md", newNote(aMeeting("a"), "4f1c2a9e", "Europe/Paris"));
-  const { commands, notices, spawned } = load(vault, STATE);
-  commands[0]?.callback();
-  while (notices.length === 0) await new Promise((resolve) => setImmediate(resolve));
-  assert.deepEqual(notices[0]?.all(), ["This copy of Soufflé cannot share its meetings. Update Soufflé, then try again."]);
+  const spawned: unknown[][] = [];
+  const obsidian = new PretendObsidian((...args) => {
+    spawned.push(args);
+    throw new Error("not in this test");
+  });
+  obsidian.store(STATE);
+  obsidian.import();
+  await obsidian.notice("This copy of Soufflé cannot share its meetings.");
   const [command, args, options] = spawned[0] as [string, string[], { env: object; cwd: string }];
   assert.equal(command, "/Applications/Soufflé.app/Contents/MacOS/souffle-mcp");
   assert.equal(args.length, 0);
   assert.deepEqual({ ...options.env }, { HOME: "/Users/alice" });
-  assert.deepEqual(vault.writes, []);
+  assert.deepEqual(obsidian.writes, []);
 });
 
-test("the settings read and write the state of this computer", () => {
-  const vault = new MemoryVault();
-  vault.put("Work/note.md", "x");
-  const { tab, stored, notices } = load(vault, null);
-  const [folder, deleted] = tab.getSettingDefinitions();
-  assert.ok(folder && "control" in folder && folder.control && deleted && "action" in deleted && deleted.action);
-  assert.equal(folder.name, "Folder on this computer");
-  assert.equal(tab.getControlValue("folder"), "");
+test("first import: cancel writes, stores and starts nothing, then the folder is used", async () => {
+  await withPlugin({ meetings: meetings("a") }, async (obsidian, server) => {
+    obsidian.import();
+    const first = await obsidian.dialog();
+    assert.equal(first.title, "Choose a folder for this Mac");
+    first.type("Elsewhere");
+    first.contentEl.click("Cancel");
+    // The second dialog can only open when the first import is over.
+    const second = await obsidian.until(() => {
+      obsidian.import();
+      return obsidian.modals[1];
+    });
+    assert.deepEqual([obsidian.writes, obsidian.stored(), server.children.length], [[], null, 0]);
 
-  const validate = folder.control.validate as (value: string) => string | undefined;
-  for (const wrong of ["", "/", ".hidden", "a/.b", "a:b", "Work/note.md", "work/NOTE.md/x"]) {
-    assert.match(validate(wrong) ?? "", /^Choose a folder inside the vault/, wrong);
-    tab.setControlValue("folder", wrong);
-    assert.equal(stored(), null, wrong);
-  }
-  assert.equal(validate(" Work//Notes/ "), undefined);
-  tab.setControlValue("folder", " Work//Notes/ ");
-  assert.equal(tab.getControlValue("folder"), "Work/Notes");
-  const { mac } = stored();
-  assert.match(String(mac), /^[0-9a-f]{8}$/);
-  tab.setControlValue("folder", "Other");
-  assert.deepEqual(stored(), { folder: "Other", mac, filed: [] });
-  assert.equal(deleted.name, "Deleted notes");
-  (deleted.action as () => void)();
-  assert.deepEqual(notices[0]?.all(), ["The next import will bring back deleted notes."]);
+    second.type(".hidden");
+    second.contentEl.click("Import");
+    assert.ok(second.isOpen);
+    assert.ok(second.contentEl.texts().some((text) => text.startsWith("Choose a folder inside the vault.")));
+    second.type("Work/Meetings");
+    second.contentEl.all().find(({ tag }) => tag === "input")?.send("keydown", { key: "Enter" });
+    assert.ok(!second.isOpen);
+    await obsidian.notice("Import finished. 1 new, 0 updated, 0 unchanged.");
+    assert.deepEqual(obsidian.writes, ["createFolder Work", "createFolder Work/Meetings", "create Work/Meetings/2026-12-30 Meeting a.md"]);
+    assert.equal(obsidian.stored()?.folder, "Work/Meetings");
+    assert.ok(hasEnded(server));
+  });
+});
+
+test("a note that needs no writing in the end makes the callback of Vault.process throw", async () => {
+  await withPlugin({ meetings: meetings("a") }, async (obsidian) => {
+    obsidian.store(STATE);
+    obsidian.import();
+    await obsidian.notice("Import finished. 1 new");
+    const good = obsidian.files.get(NOTE) ?? "";
+    const conflict = `${good}<<<<<<< HEAD\n`;
+    obsidian.files.set(NOTE, good.replace(/(souffle:title )\w+/, "$1b0b0b0b0b0b0b0b0"));
+    obsidian.onProcess = () => obsidian.files.set(NOTE, conflict);
+    obsidian.import();
+    const notice = await obsidian.notice("Import finished. 0 new, 0 updated, 0 unchanged.");
+    assert.deepEqual(obsidian.processed, ["thrown"]);
+    assert.equal(obsidian.files.get(NOTE), conflict);
+    notice.messageEl.click("Details");
+    assert.deepEqual((await obsidian.dialog()).contentEl.texts(), [`${NOTE}: This note has an unresolved sync conflict.`]);
+  });
+});
+
+test("a note with unsaved text in an editor keeps its file and its text", async () => {
+  await withPlugin({ meetings: meetings("a") }, async (obsidian) => {
+    obsidian.store(STATE);
+    obsidian.import();
+    await obsidian.notice("Import finished. 1 new");
+    const outdated = (obsidian.files.get(NOTE) ?? "").replace(/(souffle:title )\w+/, "$1b0b0b0b0b0b0b0b0");
+    obsidian.files.set(NOTE, outdated);
+    obsidian.edit("Other.md", "typing elsewhere");
+    const view = obsidian.edit(NOTE, `${outdated}typing`);
+    obsidian.import();
+    const notice = await obsidian.notice("Import finished. 0 new, 0 updated, 0 unchanged.");
+    assert.ok(notice.messageEl.texts().includes("1 note needs your attention."));
+    assert.equal(obsidian.files.get(NOTE), outdated);
+    assert.deepEqual(obsidian.processed, ["thrown", "thrown", "thrown", "thrown"]);
+
+    view.data = outdated.replaceAll("\n", "\r\n");
+    obsidian.import();
+    await obsidian.notice("Import finished. 0 new, 1 updated");
+    assert.equal(obsidian.processed.at(-1), "written");
+  });
+});
+
+test("names are compared without case, in the folder and for the folder itself", async () => {
+  await withPlugin({ meetings: meetings("a") }, async (obsidian) => {
+    obsidian.store({ ...STATE, folder: "meetings" });
+    obsidian.put("Meetings/2026-12-30 MEETING A.md", "mine");
+    obsidian.import();
+    await obsidian.notice("Import finished. 1 new");
+    assert.deepEqual(obsidian.writes, ["create Meetings/2026-12-30 Meeting a (2).md"]);
+    assert.equal(obsidian.files.get("Meetings/2026-12-30 MEETING A.md"), "mine");
+  });
+});
+
+test("the Stop button stops the import", async () => {
+  await withPlugin({ meetings: meetings("a", "b", "c") }, async (obsidian, server) => {
+    obsidian.store(STATE);
+    obsidian.onCreate = () => {
+      const progress = obsidian.notices.at(-1)?.messageEl;
+      assert.ok(progress);
+      assert.ok(progress.texts().includes("Importing meetings: 1 of 3"));
+      progress.click("Stop");
+    };
+    obsidian.import();
+    const notice = await obsidian.notice("Import stopped. 1 new, 0 updated, 0 unchanged.");
+    assert.equal(notice.messageEl.texts().at(-1), "Run it again to continue.");
+    assert.equal(obsidian.files.size, 1);
+    assert.ok(obsidian.notices[0]?.hidden);
+    assert.ok(hasEnded(server));
+  });
+});
+
+test("turning the plugin off in the middle of an import ends everything", async () => {
+  await withPlugin({ meetings: meetings("a", "b", "c"), ignoreEnd: true }, async (obsidian, server) => {
+    obsidian.store(STATE);
+    let unloaded = false;
+    obsidian.onCreate = () => {
+      obsidian.plugin.onunload();
+      unloaded = true;
+    };
+    obsidian.import();
+    await obsidian.until(() => (unloaded && hasEnded(server) ? true : undefined));
+    assert.equal(server.children[0]?.signalCode, "SIGTERM");
+    await new Promise((resolve) => setTimeout(resolve, 50));
+    assert.equal(obsidian.files.size, 1);
+    assert.equal(obsidian.notices.length, 1);
+    assert.ok(obsidian.notices[0]?.hidden);
+  });
+});
+
+test("turning the plugin off closes the folder dialog and starts nothing", async () => {
+  await withPlugin({ meetings: meetings("a") }, async (obsidian, server) => {
+    obsidian.import();
+    const dialog = await obsidian.dialog();
+    obsidian.plugin.onunload();
+    assert.ok(!dialog.isOpen);
+    await new Promise((resolve) => setTimeout(resolve, 50));
+    assert.deepEqual([obsidian.writes, obsidian.stored(), server.children.length], [[], null, 0]);
+  });
+});
+
+test("the folder setting changes only when the dialog is confirmed", async () => {
+  await withPlugin({ meetings: meetings("a") }, async (obsidian) => {
+    obsidian.put("Work/note.md", "x");
+    const [folder, deleted] = obsidian.tabs[0]?.getSettingDefinitions() ?? [];
+    assert.ok(folder && "render" in folder && folder.render && deleted && "action" in deleted && deleted.action);
+    assert.equal(folder.name, "Folder on this computer");
+    const row = new FakeSetting(new FakeElement());
+    (folder.render as unknown as (setting: FakeSetting) => void)(row);
+    const shown = () => row.controlEl.children[0]?.text;
+    assert.equal(shown(), "Not chosen yet");
+
+    const change = async () => {
+      row.controlEl.click("Change");
+      return obsidian.dialog();
+    };
+    let dialog = await change();
+    for (const typed of ["W", "Wo", "", "Work/note.md", "work/NOTE.md/x", "a/.b", "/"]) {
+      dialog.type(typed);
+      assert.equal(obsidian.stored(), null, typed);
+    }
+    for (const wrong of ["", "Work/note.md", "work/NOTE.md/x", "a/.b", "/"]) {
+      dialog.type(wrong);
+      dialog.contentEl.click("Save");
+      assert.ok(dialog.isOpen, wrong);
+    }
+    dialog.contentEl.click("Cancel");
+    assert.equal(obsidian.stored(), null);
+
+    dialog = await change();
+    dialog.type(" Work//Notes/ ");
+    dialog.contentEl.click("Save");
+    await obsidian.until(() => (shown() === "Work/Notes" ? true : undefined));
+    const { mac } = obsidian.stored() ?? {};
+    assert.match(String(mac), /^[0-9a-f]{8}$/);
+
+    // An import that runs while a name is half typed uses the saved folder.
+    dialog = await change();
+    dialog.type("Wor");
+    obsidian.import();
+    await obsidian.notice("Import finished. 1 new");
+    assert.ok(obsidian.files.has("Work/Notes/2026-12-30 Meeting a.md"));
+    dialog.type("Other");
+    dialog.contentEl.click("Save");
+    await obsidian.until(() => (shown() === "Other" ? true : undefined));
+    assert.deepEqual(obsidian.stored(), { folder: "Other", mac, filed: ["a"], taken: [] });
+
+    assert.equal(deleted.name, "Deleted notes");
+    (deleted.action as () => void)();
+    await obsidian.notice("The next import will bring back deleted notes.");
+    assert.deepEqual(obsidian.stored()?.filed, []);
+  });
+});
+
+test("when local storage drops the state, the person is told and no import starts", async () => {
+  await withPlugin({ meetings: meetings("a") }, async (obsidian, server) => {
+    obsidian.storageIsFull = true;
+    obsidian.import();
+    (await obsidian.dialog()).contentEl.click("Import");
+    await obsidian.notice("The plugin could not save its state on this Mac.");
+    assert.deepEqual([obsidian.writes, server.children.length], [[], 0]);
+  });
 });

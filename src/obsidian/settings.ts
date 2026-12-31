@@ -1,18 +1,23 @@
-import { Notice, PluginSettingTab, type App, type Plugin, type SettingDefinitionItem } from "obsidian";
-import type { Importer } from "../core/import.ts";
+import { Notice, PluginSettingTab, type App, type Plugin, type Setting, type SettingDefinitionItem } from "obsidian";
+import { suggestFolder, type Importer } from "../core/import.ts";
 import { TEXT } from "../core/messages.ts";
-import type { StatePort } from "../core/ports.ts";
-import { withFolder } from "../core/state.ts";
-import { checkFolder } from "./state.ts";
+import type { StatePort, VaultPort } from "../core/ports.ts";
+import { saveState, withFolder } from "../core/state.ts";
+import type { ObsidianUi } from "./ui.ts";
+
+export interface SettingsTools {
+  state: StatePort;
+  vault: VaultPort;
+  ui: ObsidianUi;
+  importer: Importer;
+}
 
 export class MeetingFilerSettings extends PluginSettingTab {
-  readonly #state: StatePort;
-  readonly #importer: Importer;
+  readonly #tools: SettingsTools;
 
-  constructor(app: App, plugin: Plugin, state: StatePort, importer: Importer) {
+  constructor(app: App, plugin: Plugin, tools: SettingsTools) {
     super(app, plugin);
-    this.#state = state;
-    this.#importer = importer;
+    this.#tools = tools;
   }
 
   override getSettingDefinitions(): SettingDefinitionItem[] {
@@ -20,26 +25,30 @@ export class MeetingFilerSettings extends PluginSettingTab {
       {
         name: "Folder on this computer",
         desc: "New meetings are filed here. This applies to this computer only and is not synced with the vault. Notes already filed stay where they are and are still updated.",
-        control: { type: "text", key: "folder", validate: (value: string) => checkFolder(this.app, value).problem },
+        render: (setting) => this.#renderFolder(setting),
       },
       {
         name: "Deleted notes",
         desc: "The import does not bring back notes you deleted. Select this to forget the deletions: the next import creates those notes again.",
-        action: () => this.#importer.forgetDeletions(),
+        action: () => this.#tools.importer.forgetDeletions(),
       },
     ];
   }
 
-  override getControlValue(key: string): unknown {
-    return key === "folder" ? (this.#state.load().folder ?? "") : undefined;
+  /** A text field here would be saved at each key, and an import could use a half typed name. */
+  #renderFolder(setting: Setting): void {
+    const shown = setting.controlEl.createSpan();
+    const show = () => shown.setText(this.#tools.state.load().folder ?? "Not chosen yet");
+    show();
+    setting.addButton((button) => button.setButtonText("Change").onClick(() => void this.#changeFolder().then(show)));
   }
 
-  override setControlValue(key: string, value: unknown): void {
-    if (key !== "folder" || typeof value !== "string") return;
-    const checked = checkFolder(this.app, value);
-    if (checked.problem !== undefined) return;
+  async #changeFolder(): Promise<void> {
+    const { state, vault, ui } = this.#tools;
+    const folder = await ui.askFolder(state.load().folder ?? (await suggestFolder(vault)), "Save");
+    if (folder === null) return;
     try {
-      this.#state.save(withFolder(this.#state.load(), checked.path));
+      saveState(state, withFolder(state.load(), folder));
     } catch {
       new Notice(TEXT.stateNotSaved);
     }

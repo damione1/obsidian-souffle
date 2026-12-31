@@ -25,6 +25,7 @@ export default class MeetingFiler extends Plugin {
   override onload(): void {
     const ui = new ObsidianUi(this.app);
     const state = new LocalState(this.app);
+    const vault = new ObsidianVault(this.app);
     const importer = new Importer({
       isMac: Platform.isMacOS,
       openSource: (signal) => {
@@ -32,7 +33,7 @@ export default class MeetingFiler extends Plugin {
         return new SouffleSource(() => spawn(launch.command, launch.args, launch.options), delay, signal);
       },
       layoutReady: () => new Promise((resolve) => this.app.workspace.onLayoutReady(() => resolve())),
-      vault: new ObsidianVault(this.app),
+      vault,
       state,
       ui,
       wait: (milliseconds) => new Promise((resolve) => delay(resolve, milliseconds)),
@@ -49,7 +50,7 @@ export default class MeetingFiler extends Plugin {
         importer.start().catch((error: unknown) => logError("end", error instanceof Error ? error.name : typeof error));
       },
     });
-    this.addSettingTab(new MeetingFilerSettings(this.app, this, state, importer));
+    this.addSettingTab(new MeetingFilerSettings(this.app, this, { state, vault, ui, importer }));
   }
 
   override onunload(): void {

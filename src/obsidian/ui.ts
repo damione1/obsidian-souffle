@@ -8,11 +8,13 @@ const RESULT_TIME = 10_000;
 class FolderModal extends Modal {
   #choice: string | null = null;
   #typed: string;
+  readonly #confirm: string;
   readonly #resolve: (folder: string | null) => void;
 
-  constructor(app: App, suggestion: string, resolve: (folder: string | null) => void) {
+  constructor(app: App, suggestion: string, confirm: string, resolve: (folder: string | null) => void) {
     super(app);
     this.#typed = suggestion;
+    this.#confirm = confirm;
     this.#resolve = resolve;
   }
 
@@ -44,7 +46,7 @@ class FolderModal extends Modal {
     });
     this.contentEl.append(problem);
     new Setting(this.contentEl)
-      .addButton((button) => button.setButtonText("Import").setCta().onClick(submit))
+      .addButton((button) => button.setButtonText(this.#confirm).setCta().onClick(submit))
       .addButton((button) => button.setButtonText("Cancel").onClick(() => this.close()));
   }
 
@@ -76,7 +78,7 @@ class DetailsModal extends Modal {
 export class ObsidianUi implements ImportUi {
   readonly #app: App;
   readonly #notices = new Set<Notice>();
-  #modal: Modal | null = null;
+  readonly #modals = new Set<Modal>();
 
   constructor(app: App) {
     this.#app = app;
@@ -94,8 +96,8 @@ export class ObsidianUi implements ImportUi {
     this.#show(lines, details, details.length > 0 ? 0 : RESULT_TIME);
   }
 
-  askFolder(suggestion: string): Promise<string | null> {
-    return new Promise((resolve) => this.#open(new FolderModal(this.#app, suggestion, resolve)));
+  askFolder(suggestion: string, confirm = "Import"): Promise<string | null> {
+    return new Promise((resolve) => this.#open(new FolderModal(this.#app, suggestion, confirm, resolve)));
   }
 
   progress(total: number, stop: () => void): Progress {
@@ -114,13 +116,14 @@ export class ObsidianUi implements ImportUi {
 
   /** Removes everything that is still shown. An open folder dialog counts as cancelled. */
   dispose(): void {
-    this.#modal?.close();
+    for (const modal of this.#modals) modal.close();
+    this.#modals.clear();
     for (const notice of this.#notices) notice.hide();
     this.#notices.clear();
   }
 
   #open(modal: Modal): void {
-    this.#modal = modal;
+    this.#modals.add(modal);
     modal.open();
   }
 
