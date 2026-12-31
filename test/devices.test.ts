@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { aMeeting, Device } from "./device.ts";
+import { newNote } from "../src/core/render.ts";
+import { aMeeting, Device, PARIS } from "./device.ts";
 import { MemoryVault } from "./memory-vault.ts";
 
 const text = (created: number, updated: number, unchanged: number) => `Import finished. ${created} new, ${updated} updated, ${unchanged} unchanged.`;
@@ -124,6 +125,41 @@ test("copied database, other folders: neither Mac ever takes over the notes of t
     assert.deepEqual(device.state.taken, []);
   }
   assert.equal(vault.paths().length, 2);
+});
+
+test("after a takeover and a new folder setting, a Mac still updates its own note, not the one of the other Mac", async () => {
+  const { vault, a, b } = twoMacs(["p", "r"], ["p", "r"]);
+  await a.import();
+  vault.put("Meetings 2/2026-12-30 Meeting p.md", newNote(aMeeting("p"), "bbbbbbbb", PARIS));
+  b.storage = JSON.stringify({ folder: "Meetings 2", mac: "bbbbbbbb", filed: ["p"], taken: [] });
+  vault.move("Meetings/2026-12-30 Meeting r.md", "Meetings 2/r.md");
+  assert.equal(await b.import(), text(0, 0, 2));
+  assert.deepEqual(b.state.taken, [a.state.mac]);
+  const before = vault.text("Meetings/2026-12-30 Meeting p.md");
+  b.storage = JSON.stringify({ ...b.state, folder: "Work" });
+  b.source.change("p", { title: "Renamed" });
+  assert.equal(await b.import(), text(0, 1, 1));
+  assert.deepEqual(b.details, []);
+  assert.match(vault.text("Meetings 2/2026-12-30 Meeting p.md"), /^# Renamed$/m);
+  assert.equal(vault.text("Meetings/2026-12-30 Meeting p.md"), before);
+});
+
+test("nothing is taken over from a note with several ids or computers, or from several notes of one meeting", async () => {
+  const theirs = (id: string) => newNote(aMeeting(id), "bbbbbbbb", PARIS);
+  const mixes: [string, Record<string, string>][] = [
+    ["two ids", { "Meetings/x.md": theirs("x").replace("souffle_id: x", "souffle_id: x\nsouffle_id: z") }],
+    ["two computers", { "Meetings/x.md": theirs("x").replace("souffle_mac: bbbbbbbb", "souffle_mac: bbbbbbbb\nsouffle_mac: cccccccc") }],
+    ["two notes", { "Meetings/x.md": theirs("x"), "Meetings/x copy.md": theirs("x") }],
+  ];
+  for (const [name, notes] of mixes) {
+    const { vault, a } = twoMacs(["x", "y"], []);
+    for (const [path, content] of Object.entries(notes)) vault.put(path, content);
+    vault.put("Meetings 2/y.md", theirs("y"));
+    a.source.change("y", { title: "Renamed" });
+    assert.match(await a.import(), /1 meeting left alone/, name);
+    assert.deepEqual(a.state.taken, [], name);
+    assert.equal(vault.text("Meetings 2/y.md"), theirs("y"), name);
+  }
 });
 
 test("a note of this Mac that is not synced yet does not get a second one", async () => {

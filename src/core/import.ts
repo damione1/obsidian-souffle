@@ -262,24 +262,26 @@ class ImportRun {
       return;
     }
     const { ids, macs } = readIdentity(text);
-    for (const id of ids) this.#notes.set(id, [...(this.#notes.get(id) ?? []), { path, macs }]);
+    for (const id of ids) this.#notes.set(id, [...(this.#notes.get(id) ?? []), { path, ids, macs }]);
   }
 
   #choose(id: string): Choice {
-    const macs = new Set([this.#mac, ...this.#taken]);
-    return chooseNote(id, this.#notes.get(id) ?? [], { folder: this.#folder, macs, filed: this.#filed });
+    return chooseNote(id, this.#notes.get(id) ?? [], { folder: this.#folder, mac: this.#mac, taken: this.#taken, filed: this.#filed });
   }
 
   /**
    * Notes in the folder of this computer are its own, whoever made them. Their former computer is
    * remembered, so that they stay its own when they or the folder setting move. This comes before
-   * the first meeting, or the result would depend on the order of the meetings.
+   * the first meeting, or the result would depend on the order of the meetings. A note with several
+   * ids or computers is a mix of notes, and proves nothing.
    */
   #takeOver(meetings: MeetingHeader[]): void {
     for (const { id } of meetings) {
-      const inside = (this.#notes.get(id) ?? []).filter((note) => isInside(note.path, this.#folder));
-      if (inside.length !== 1) continue;
-      for (const mac of inside[0]?.macs ?? []) if (mac !== this.#mac) this.#taken.add(mac);
+      const [note, ...others] = (this.#notes.get(id) ?? []).filter(({ path }) => isInside(path, this.#folder));
+      if (!note || others.length > 0) continue;
+      const [mac, ...otherMacs] = note.macs;
+      if (mac === undefined || mac === this.#mac || otherMacs.length > 0 || note.ids.length > 1) continue;
+      this.#taken.add(mac);
     }
   }
 
@@ -340,7 +342,7 @@ class ImportRun {
       }
       this.#report.created++;
       this.#filed.add(meeting.id);
-      this.#notes.set(meeting.id, [{ path, macs: [this.#mac] }]);
+      this.#notes.set(meeting.id, [{ path, ids: [meeting.id], macs: [this.#mac] }]);
       this.#saveState();
       return;
     }

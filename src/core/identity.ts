@@ -5,9 +5,8 @@ export interface NoteIdentity {
   macs: string[];
 }
 
-export interface FoundNote {
+export interface FoundNote extends NoteIdentity {
   path: string;
-  macs: string[];
 }
 
 export type Choice =
@@ -50,11 +49,12 @@ export function readIdentity(text: string): NoteIdentity {
 export function chooseNote(
   id: string,
   notes: FoundNote[],
-  { folder, macs, filed }: { folder: string; macs: ReadonlySet<string>; filed: ReadonlySet<string> },
+  { folder, mac, taken, filed }: { folder: string; mac: string; taken: ReadonlySet<string>; filed: ReadonlySet<string> },
 ): Choice {
   const inside = notes.filter((note) => isInside(note.path, folder));
-  const mine = notes.filter((note) => !inside.includes(note) && note.macs.some((mac) => macs.has(mac)));
-  for (const candidates of [inside, mine]) {
+  const own = notes.filter((note) => note.macs.includes(mac));
+  const takenOver = notes.filter((note) => note.macs.some((other) => taken.has(other)));
+  for (const candidates of [inside, own, takenOver]) {
     const [only, ...others] = candidates;
     if (only === undefined) continue;
     if (others.length > 0) return { action: "copies", paths: candidates.map((note) => note.path) };
