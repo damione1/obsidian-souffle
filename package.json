@@ -1,0 +1,27 @@
+{
+  "name": "meeting-filer",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "description": "Import finished meetings from the Soufflé app for Mac as Obsidian notes, and keep what you wrote in them.",
+  "author": "Damien Goehrig",
+  "license": "MIT",
+  "engines": {
+    "node": ">=24.3.0"
+  },
+  "scripts": {
+    "build": "node esbuild.config.mjs",
+    "lint": "eslint . --max-warnings 0",
+    "typecheck": "tsc --noEmit",
+    "test": "node --test \"test/*.test.ts\""
+  },
+  "devDependencies": {
+    "@types/node": "24.19.5",
+    "esbuild": "0.28.2",
+    "eslint": "9.39.5",
+    "eslint-plugin-obsidianmd": "0.6.0",
+    "obsidian": "1.13.1",
+    "typescript": "6.0.3",
+    "typescript-eslint": "8.79.0"
+  }
+}

@@ -1,0 +1,9 @@
+{
+  "id": "meeting-filer",
+  "name": "Meeting Filer",
+  "version": "0.1.0",
+  "minAppVersion": "1.13.0",
+  "description": "Import finished meetings from the Soufflé app for Mac as notes, and keep what you wrote in them.",
+  "author": "Damien Goehrig",
+  "isDesktopOnly": true
+}
