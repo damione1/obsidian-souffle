@@ -104,7 +104,7 @@ Import finished. 3 new, 2 updated, 335 unchanged.
 
 Title for the file, in this order: NFC normalisation; replace control characters and `* " \ / < > : | ? # ^ [ ]` with a space; collapse white space; trim; cut at a character boundary (`Intl.Segmenter`) so that it is at most 180 bytes in UTF-8; trim spaces and dots at the end. If nothing is left: `Meeting`.
 
-If the name is taken in the folder, whoever owns that file, add ` (2)`, ` (3)`, up to 99. Compare without case and in NFC, because the Mac file system does. `Vault.create` throws when the file exists: then check `adapter.exists`, and try the next number if it is true. A file that exists is never opened for writing here.
+If the name is taken in the folder, whoever owns that file, add ` (2)`, ` (3)`, up to 99. Compare without case and in NFC, because the Mac file system does. `Vault.create` throws when the file exists: then check `adapter.exists`, and try the next number if it is true. If the creation of the next number fails too, stop as in section 6, "cannot be written": a full disk can leave an empty file at each try. After 99 names, the meeting counts as one that fails. A file that exists is never opened for writing here.
 
 The file is never renamed or moved afterwards, even if the title changes in Soufflé: the person may have links to it or a system of their own. The heading in the note follows the title.
 
