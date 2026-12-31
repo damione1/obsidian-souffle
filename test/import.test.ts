@@ -458,10 +458,8 @@ test("each problem of the source shows its text and writes nothing", async () =>
   }
 });
 
-test("without a Mac or without Soufflé, the folder is not even asked", async () => {
+test("without a Mac, the folder is not even asked", async () => {
   const { device } = setUp("a");
-  device.env.openSource = () => { throw new SourceError("notInstalled"); };
-  assert.equal(await device.import(), PROBLEM_TEXT.notInstalled);
   device.env.isMac = false;
   assert.equal(await device.import(), PROBLEM_TEXT.notMac);
   assert.deepEqual(device.suggestions, []);

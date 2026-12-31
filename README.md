@@ -16,13 +16,10 @@ In Obsidian, the plugin is listed as `Souffle`, without the accent, because plug
 
 ## Install by hand
 
-You need [Node.js](https://nodejs.org) 24.3 or later to build the plugin.
-
-1. Get a copy of this project, and open a terminal in its folder.
-2. Run `npm ci`, then `npm run build`. This makes the file `main.js`.
-3. In your vault, create the folder `.obsidian/plugins/souffle`.
-4. Copy `main.js` and `manifest.json` into it.
-5. Restart Obsidian. In Settings, under Community plugins, turn on Souffle.
+1. Download `main.js` and `manifest.json` from the [latest release](https://github.com/damione1/obsidian-souffle/releases/latest).
+2. In your vault, create the folder `.obsidian/plugins/souffle`.
+3. Copy the two files into it.
+4. Restart Obsidian. In Settings, under Community plugins, turn on Souffle.
 
 ## Use
 
@@ -154,7 +151,17 @@ In your vault, it reads all Markdown notes to find the ones that belong to a mee
 - If more than 200 meetings start at the same millisecond, some cannot be listed. The result says so.
 - The plugin cannot write back to Soufflé.
 
+## Check where a release comes from
+
+From version 0.1.1, GitHub builds the files of a release from this repository and signs a proof of it. With the [GitHub CLI](https://cli.github.com):
+
+```sh
+gh attestation verify main.js --repo damione1/obsidian-souffle
+```
+
 ## Development
+
+You need [Node.js](https://nodejs.org) 24.3 or later. `npm run build` makes `main.js`.
 
 ```sh
 npm ci

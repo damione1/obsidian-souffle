@@ -172,7 +172,6 @@ export class PretendObsidian {
         normalizePath: (path: string) => path.replace(/[\\/]+/g, "/").replace(/^\/|\/$/g, "").normalize("NFC") || "/",
       },
       "node:child_process": { spawn },
-      "node:fs": { existsSync: () => true },
       "node:os": { homedir: () => "/Users/alice" },
     };
     const nodeRequire = createRequire(import.meta.url);

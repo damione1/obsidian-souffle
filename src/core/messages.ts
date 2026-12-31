@@ -41,7 +41,7 @@ export const TEXT = {
 
 export const PROBLEM_TEXT: Record<Exclude<SourceProblem, "closed">, string> = {
   notMac: "This plugin works on macOS only.",
-  notInstalled: "Soufflé was not found in the Applications folder. Install it, then try again.",
+  notInstalled: "Soufflé 0.24 or later was not found in the Applications folder. Install or update it, then try again.",
   cannotShare: "This copy of Soufflé cannot share its meetings. Update Soufflé, then try again.",
   noDatabase: "Soufflé has no meetings yet. Open Soufflé once, then try again.",
   databaseTooNew: "This copy of Soufflé is older than its data. Update Soufflé, then try again.",

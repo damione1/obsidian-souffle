@@ -27,7 +27,7 @@ test("the built plugin adds one command without a hotkey, and never uses data.js
   const { commands, plugin } = new PretendObsidian(() => assert.fail("no process is needed"));
   assert.deepEqual(commands.map(({ id, name, hotkeys }) => [id, name, hotkeys]), [["import-meetings", "Import meetings", undefined]]);
   plugin.onunload();
-  assert.doesNotMatch(code, /loadData|saveData|data\.json/);
+  assert.doesNotMatch(code, /loadData|saveData|data\.json|node:fs/);
 });
 
 test("the command starts the server of the installed app with HOME only, and shows why it cannot go on", async () => {

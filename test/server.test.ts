@@ -46,11 +46,11 @@ async function withServer(rows: Row[], use: (tools: { path: string; folder: stri
   const children: ChildProcessWithoutNullStreams[] = [];
   try {
     createDatabase(path, rows, version);
-    const open = () => new SouffleSource(() => {
+    const open = () => new SouffleSource([() => {
       const child = startRealServer(path);
       children.push(child);
       return child;
-    }, delay, new AbortController().signal);
+    }], delay, new AbortController().signal);
     await use({ path, folder, open, children });
     for (const child of children) assert.ok(child.exitCode !== null || child.signalCode !== null, "the server has ended");
   } finally {

@@ -1,5 +1,4 @@
 import { spawn } from "node:child_process";
-import { existsSync } from "node:fs";
 import { homedir } from "node:os";
 import { Platform, Plugin } from "obsidian";
 import { Importer } from "./core/import.ts";
@@ -7,7 +6,7 @@ import { LocalState } from "./obsidian/state.ts";
 import { SouffleSettings } from "./obsidian/settings.ts";
 import { ObsidianUi } from "./obsidian/ui.ts";
 import { ObsidianVault } from "./obsidian/vault.ts";
-import { findServer, SouffleSource, type Delay } from "./source/souffle.ts";
+import { serverLaunches, SouffleSource, type Delay } from "./source/souffle.ts";
 
 const delay: Delay = (action, milliseconds) => {
   const timer = window.setTimeout(action, milliseconds);
@@ -29,8 +28,8 @@ export default class SoufflePlugin extends Plugin {
     const importer = new Importer({
       isMac: Platform.isMacOS,
       openSource: (signal) => {
-        const launch = findServer(homedir(), existsSync);
-        return new SouffleSource(() => spawn(launch.command, launch.args, launch.options), delay, signal);
+        const launches = serverLaunches(homedir()).map((launch) => () => spawn(launch.command, launch.args, launch.options));
+        return new SouffleSource(launches, delay, signal);
       },
       layoutReady: () => new Promise((resolve) => this.app.workspace.onLayoutReady(() => resolve())),
       vault,

@@ -23,12 +23,13 @@ const DEFAULT_LIMITS: Limits = { start: 10_000, request: 30_000, end: 2_000, lin
 const PAGE = 200;
 const DATE = /^\d{4}-\d\d-\d\dT\d\d:\d\d(?::\d\d(?:\.\d+)?)?(Z|[+-]\d\d:\d\d)?$/;
 
-/** How to start the server of the installed app. It always opens the database of that app. */
-export function findServer(home: string, exists: (path: string) => boolean): Launch {
-  const apps = ["/Applications/Soufflé.app", `${home}/Applications/Soufflé.app`];
-  const command = apps.map((app) => `${app}/Contents/MacOS/souffle-mcp`).find(exists);
-  if (command === undefined) throw new SourceError(apps.some(exists) ? "cannotShare" : "notInstalled");
-  return { command, args: [], options: { cwd: "/", env: { HOME: home }, shell: false } };
+/** The ways to start the server of the installed app, in order. It always opens the database of that app. */
+export function serverLaunches(home: string): Launch[] {
+  return ["/Applications", `${home}/Applications`].map((folder) => ({
+    command: `${folder}/Soufflé.app/Contents/MacOS/souffle-mcp`,
+    args: [],
+    options: { cwd: "/", env: { HOME: home }, shell: false },
+  }));
 }
 
 function isFields(value: unknown): value is Fields {
@@ -96,7 +97,7 @@ class Refusal extends Error {
 
 /** Reads meetings through the MCP server bundled with Soufflé: one JSON object per line on a pipe. */
 export class SouffleSource implements MeetingSource {
-  readonly #launch: () => ChildProcessWithoutNullStreams;
+  readonly #launches: readonly (() => ChildProcessWithoutNullStreams)[];
   readonly #delay: Delay;
   readonly #signal: AbortSignal;
   readonly #limits: Limits;
@@ -110,9 +111,9 @@ export class SouffleSource implements MeetingSource {
   #pieceBytes = 0;
   #errors = "";
 
-  /** Aborting the signal ends the server at once. */
-  constructor(launch: () => ChildProcessWithoutNullStreams, delay: Delay, signal: AbortSignal, limits: Partial<Limits> = {}) {
-    this.#launch = launch;
+  /** The first program that exists is used. Aborting the signal ends the server at once. */
+  constructor(launches: readonly (() => ChildProcessWithoutNullStreams)[], delay: Delay, signal: AbortSignal, limits: Partial<Limits> = {}) {
+    this.#launches = launches;
     this.#delay = delay;
     this.#signal = signal;
     this.#limits = { ...DEFAULT_LIMITS, ...limits };
@@ -189,23 +190,31 @@ export class SouffleSource implements MeetingSource {
     return meetings;
   }
 
-  async #start(): Promise<void> {
-    if (this.#signal.aborted) throw new SourceError("closed");
-    let child: ChildProcessWithoutNullStreams;
-    try {
-      child = this.#launch();
-    } catch {
-      throw new SourceError("cannotShare");
-    }
-    this.#child = child;
-    this.#ended = new Promise((resolve) => {
-      child.once("exit", () => resolve());
-      child.on("error", () => {
-        if (child.pid !== undefined) return;
-        this.#fail("cannotShare");
-        resolve();
+  async #open(): Promise<ChildProcessWithoutNullStreams> {
+    for (const launch of this.#launches) {
+      if (this.#signal.aborted) throw new SourceError("closed");
+      let child: ChildProcessWithoutNullStreams;
+      try {
+        child = launch();
+      } catch {
+        throw new SourceError("cannotShare");
+      }
+      const error = await new Promise<NodeJS.ErrnoException | null>((resolve) => {
+        child.once("spawn", () => resolve(null));
+        child.once("error", resolve);
       });
-    });
+      if (error === null) return child;
+      if (error.code !== "ENOENT") throw new SourceError("cannotShare");
+    }
+    throw new SourceError("notInstalled");
+  }
+
+  async #start(): Promise<void> {
+    const child = await this.#open();
+    this.#child = child;
+    this.#ended = new Promise((resolve) => child.once("exit", () => resolve()));
+    // A signal that cannot be sent.
+    child.on("error", () => undefined);
     child.once("close", (code) => {
       const missing = !this.#ready && code === 1 && /database not found/i.test(this.#errors);
       this.#fail(missing ? "noDatabase" : "badAnswer");
@@ -221,10 +230,11 @@ export class SouffleSource implements MeetingSource {
       child.kill("SIGTERM");
     };
     this.#signal.addEventListener("abort", abort, { once: true });
+    if (this.#signal.aborted) abort();
     void this.#ended.then(() => this.#signal.removeEventListener("abort", abort));
 
     try {
-      const clientInfo = { name: "obsidian-souffle", version: "0.1.0" };
+      const clientInfo = { name: "obsidian-souffle", version: "0.1.1" };
       const greeting = await this.#request("initialize", { protocolVersion: "2025-06-18", capabilities: {}, clientInfo }, this.#limits.start);
       if (!isFields(greeting) || typeof greeting.protocolVersion !== "string") throw new SourceError("badAnswer");
       this.#ready = true;

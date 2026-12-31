@@ -74,7 +74,7 @@ A folder change during an import applies to the next one.
 ### 3.5 Course of an import
 
 1. If an import runs already, show `An import is already running.` and stop. A single flag in memory, cleared in a `finally`. This includes the time the dialog is open.
-2. Check macOS and the server file (section 6). Wait for `workspace.onLayoutReady`, so that the list of files is complete.
+2. Check macOS. Wait for `workspace.onLayoutReady`, so that the list of files is complete.
 3. Ask for the folder if needed (3.3).
 4. Start the server and list all meetings (section 7). On failure, stop: nothing was written.
 5. Scan the vault for meeting notes (5.2).
@@ -339,8 +339,8 @@ Errors that stop the import show a lasting notice. Only the last column says wha
 | Case | How it is seen | Text | Written |
 | --- | --- | --- | --- |
 | Not a Mac | `Platform.isMacOS` | `This plugin works on macOS only.` | Nothing |
-| Soufflé not installed | no app in the two places | `Soufflé was not found in the Applications folder. Install it, then try again.` | Nothing |
-| Server missing | app there, no server file, or it cannot be started | `This copy of Soufflé cannot share its meetings. Update Soufflé, then try again.` | Nothing |
+| Soufflé not installed, or without its server | no server file in the two places (`ENOENT`) | `Soufflé 0.24 or later was not found in the Applications folder. Install or update it, then try again.` | Nothing |
+| Server that cannot be started | any other error at the start | `This copy of Soufflé cannot share its meetings. Update Soufflé, then try again.` | Nothing |
 | Server too old | `tools/list` lacks `list_meetings` or `get_meeting`, or a listed meeting lacks `is_ongoing` | same text | Nothing |
 | Database missing | exit code 1 before the handshake, stderr contains `database not found` | `Soufflé has no meetings yet. Open Soufflé once, then try again.` | Nothing |
 | Database too new | tool error contains `newer than version` | `This copy of Soufflé is older than its data. Update Soufflé, then try again.` | Nothing |
@@ -377,9 +377,9 @@ It uses the MCP server bundled with Soufflé because the `souffle` command line 
 
 **Client.** A small client of our own, about 100 lines. The official MCP library would add 17 direct dependencies, among them a web server, for three request types on a pipe. All bundled code has to be reviewed and kept up to date.
 
-**Start.** Look for `Contents/MacOS/souffle-mcp` in `/Applications/Soufflé.app`, then `~/Applications/Soufflé.app`. Absolute path, so the short PATH of a desktop app does not matter. `child_process.spawn`, no arguments, no shell, `cwd: "/"`. The environment holds `HOME` only. `SOUFFLE_DB` is never passed on, so the server opens the database of the installed app.
+**Start.** Start `Contents/MacOS/souffle-mcp` of `/Applications/Soufflé.app`, and if that file does not exist, the one of `~/Applications/Soufflé.app`. The plugin does not use the `fs` module: a failed start says enough. Absolute path, so the short PATH of a desktop app does not matter. `child_process.spawn`, no arguments, no shell, `cwd: "/"`. The environment holds `HOME` only. `SOUFFLE_DB` is never passed on, so the server opens the database of the installed app.
 
-The client takes the function that starts the process as an argument. `src/main.ts` gives the one described here, and tests give their own. Production code has no option, variable or setting for another path or environment.
+The client takes the functions that start the process as an argument. `src/main.ts` gives the one described here, and tests give their own. Production code has no option, variable or setting for another path or environment.
 
 **Protocol.** One JSON object per line, one request at a time, increasing ids.
 
@@ -427,16 +427,16 @@ Read on 31 December 2026 in the public repositories: [documentation](https://git
 | [Guidelines](https://docs.obsidian.md/plugins/releasing/guidelines): `this.app`, no `innerHTML`, sentence case, no default hotkey, no useless logs, clean up on unload, `normalizePath` | Met. Build elements with `createEl` or text. |
 | Guidelines: `Vault.process` rather than `Vault.modify` | Met |
 | Guidelines: `Editor` for the active note, `processFrontMatter` for properties | Not followed, on purpose: see 5.5, and 5.6 (one property is changed, without touching the others). |
-| [Submission](https://docs.obsidian.md/plugins/releasing/submit-plugin): README, LICENSE, manifest at the root; release tag equal to the version, with `main.js` and `manifest.json` | Files ready. Publishing is not part of this work. |
+| [Submission](https://docs.obsidian.md/plugins/releasing/submit-plugin): README, LICENSE, manifest at the root; release tag equal to the version, with `main.js` and `manifest.json` | `.github/workflows/release.yml`: a tag runs the checks on a Mac, builds, attests where the files come from and makes a draft release. |
 | [Review](https://docs.obsidian.md/community-directory/faq): runs the `build` script and the official ESLint rules | Script `build` is the production build; `npm run lint` uses `eslint-plugin-obsidianmd`. |
 
-Complete `manifest.json` (`versions.json` is `{ "0.1.0": "1.13.0" }`):
+Complete `manifest.json` (`versions.json` is one line for each version):
 
 ```json
 {
   "id": "souffle",
   "name": "Souffle",
-  "version": "0.1.0",
+  "version": "0.1.1",
   "minAppVersion": "1.13.0",
   "description": "Import finished meetings from the Soufflé app for Mac as notes, and keep what you wrote in them.",
   "author": "Damien Goehrig",

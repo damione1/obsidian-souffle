@@ -3,7 +3,7 @@ import { spawn, type ChildProcessWithoutNullStreams } from "node:child_process";
 import { readFileSync } from "node:fs";
 import { test } from "node:test";
 import { MeetingError, SourceError, type SourceProblem } from "../src/core/ports.ts";
-import { findServer, SouffleSource, type Delay } from "../src/source/souffle.ts";
+import { serverLaunches, SouffleSource, type Delay } from "../src/source/souffle.ts";
 import type { Script } from "./fake-server.ts";
 import { delay, fakeServer, rawMeeting, withFakeSource, type FakeSource } from "./fake-source.ts";
 
@@ -21,22 +21,59 @@ async function listFails(script: Script, expected: SourceProblem, limits = {}): 
 }
 
 test("the server of the installed app is found, and nothing but HOME is given to it", () => {
-  const first = "/Applications/Soufflé.app";
-  const second = "/Users/alice/Applications/Soufflé.app";
-  const server = "/Contents/MacOS/souffle-mcp";
-  const find = (...paths: string[]) => findServer("/Users/alice", (path) => paths.includes(path));
-  const expected = { args: [], options: { cwd: "/", env: { HOME: "/Users/alice" }, shell: false } };
-  assert.deepEqual(find(first, first + server, second, second + server), { command: first + server, ...expected });
-  assert.deepEqual(find(first, second, second + server), { command: second + server, ...expected });
-  assert.throws(() => find(second), problem("cannotShare"));
-  assert.throws(() => find(), problem("notInstalled"));
+  const rest = { args: [], options: { cwd: "/", env: { HOME: "/Users/alice" }, shell: false } };
+  assert.deepEqual(serverLaunches("/Users/alice"), [
+    { command: "/Applications/Soufflé.app/Contents/MacOS/souffle-mcp", ...rest },
+    { command: "/Users/alice/Applications/Soufflé.app/Contents/MacOS/souffle-mcp", ...rest },
+  ]);
 });
 
-test("the plugin starts the server only as findServer says", () => {
+test("the second place is used when the first is empty, and only then", async () => {
+  const missing = () => spawn("/nonexistent/souffle-mcp", [], { env: {} });
+  const server = fakeServer({ meetings: [rawMeeting("a", DAY)] });
+  try {
+    for (const launches of [[missing, server.start], [server.start, () => assert.fail("not needed")]]) {
+      const source = new SouffleSource(launches, delay, new AbortController().signal);
+      assert.equal((await source.list()).meetings.length, 1);
+      await source.close();
+    }
+    const nowhere = new SouffleSource([missing, missing], delay, new AbortController().signal);
+    await assert.rejects(nowhere.list(), problem("notInstalled"));
+    await nowhere.close();
+  } finally {
+    server.remove();
+  }
+});
+
+test("an abort while the server starts ends it", async () => {
+  const server = fakeServer({ meetings: [], ignoreEnd: true });
+  try {
+    const controller = new AbortController();
+    const source = new SouffleSource([server.start], delay, controller.signal);
+    const listed = assert.rejects(source.list(), problem("closed"));
+    controller.abort();
+    await listed;
+    await source.close();
+    const [child] = server.children;
+    assert.equal(child?.signalCode, "SIGTERM");
+  } finally {
+    server.remove();
+  }
+});
+
+test("the version is the same everywhere, and has its line in versions.json", () => {
+  const read = (name: string) => readFileSync(new URL(`../${name}`, import.meta.url), "utf8");
+  const { version, minAppVersion } = JSON.parse(read("manifest.json")) as { version: string; minAppVersion: string };
+  assert.equal((JSON.parse(read("package.json")) as { version: string }).version, version);
+  assert.equal((JSON.parse(read("versions.json")) as Record<string, string>)[version], minAppVersion);
+  assert.ok(read("src/source/souffle.ts").includes(`version: "${version}" }`));
+});
+
+test("the plugin starts the server only as serverLaunches says, and does not use the file system", () => {
   const main = readFileSync(new URL("../src/main.ts", import.meta.url), "utf8");
   assert.equal(main.match(/\bspawn\(/g)?.length, 1);
   assert.match(main, /spawn\(launch\.command, launch\.args, launch\.options\)/);
-  assert.doesNotMatch(main, /process\.env|SOUFFLE_DB/);
+  assert.doesNotMatch(main, /process\.env|SOUFFLE_DB|node:fs/);
 });
 
 test("the conversation follows the protocol and calls only the two tools", async () => {
@@ -104,10 +141,10 @@ test("a server that ends is told from a missing database", async () => {
 });
 
 test("a server that cannot be started, or is too old, cannot share its meetings", async () => {
-  const missing = () => spawn("/nonexistent/souffle-mcp", [], { env: {} });
+  const forbidden = () => spawn("/etc/hosts", [], { env: {} });
   const refused = () => { throw new Error("no"); };
-  for (const launch of [missing, refused]) {
-    const source = new SouffleSource(launch, delay, new AbortController().signal);
+  for (const launch of [forbidden, refused]) {
+    const source = new SouffleSource([launch], delay, new AbortController().signal);
     await assert.rejects(source.list(), problem("cannotShare"));
     await source.close();
   }
@@ -247,7 +284,7 @@ test("the time limit of a request ends with its answer", async () => {
   };
   const server = fakeServer({ meetings: [rawMeeting("a", DAY)] });
   try {
-    const source = new SouffleSource(server.start, counted, new AbortController().signal);
+    const source = new SouffleSource([server.start], counted, new AbortController().signal);
     await source.list();
     assert.equal(running, 0);
     await source.read("a");
@@ -263,7 +300,7 @@ test("nothing starts after an abort, and closing before a start does nothing", a
   const controller = new AbortController();
   controller.abort();
   let started = false;
-  const source = new SouffleSource(() => { started = true; throw new Error("started"); }, delay, controller.signal);
+  const source = new SouffleSource([() => { started = true; throw new Error("started"); }], delay, controller.signal);
   await source.close();
   await assert.rejects(source.list(), problem("closed"));
   assert.equal(started, false);

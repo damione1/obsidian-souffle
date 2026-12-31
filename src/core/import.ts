@@ -41,7 +41,7 @@ export interface ImportUi {
 
 export interface ImportEnv {
   isMac: boolean;
-  /** Checks that Soufflé is there. The server starts with the first request. */
+  /** The server starts with the first request. */
   openSource(signal: AbortSignal): MeetingSource;
   layoutReady(): Promise<void>;
   vault: VaultPort;

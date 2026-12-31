@@ -73,7 +73,7 @@ export async function withFakeSource(script: Script, use: (fake: FakeSource) => 
     return first;
   };
   try {
-    await use({ source: new SouffleSource(server.start, delay, controller.signal, limits), child, controller, log: server.log });
+    await use({ source: new SouffleSource([server.start], delay, controller.signal, limits), child, controller, log: server.log });
   } finally {
     server.remove();
   }
