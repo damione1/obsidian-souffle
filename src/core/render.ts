@@ -1,5 +1,5 @@
 import type { ActionItem, Meeting } from "./ports.ts";
-import { closingMarker, fingerprint, openingMarker, ZONES, type ZoneTexts } from "./zones.ts";
+import { closingMarker, fingerprint, openingMarker, trimLineEnds, ZONES, type ZoneTexts } from "./zones.ts";
 
 const ENTITY = /&(?=#\d+;|#x[0-9a-f]+;|[a-z][a-z0-9]*;)/gi;
 
@@ -21,11 +21,14 @@ function escapePlain(line: string): string {
 }
 
 function oneLine(text: string): string {
-  return escapePlain(clean(text).replace(/\s*\n\s*/g, " ").trim());
+  const lines = clean(text).split("\n").map((line) => line.trim());
+  return escapePlain(lines.filter((line) => line !== "").join(" "));
 }
 
 function renderSummary(source: string): string {
-  const lines = clean(source).replace(/[ \t]+$/gm, "").replace(/^\n+|\n+$/g, "").split("\n");
+  const all = trimLineEnds(clean(source)).split("\n");
+  const isText = (line: string) => line !== "";
+  const lines = all.slice(Math.max(0, all.findIndex(isText)), all.findLastIndex(isText) + 1);
   const heading = /^ {0,3}(#{1,6})(?:[ \t]+(.*))?$/;
   const first = heading.exec(lines[0] ?? "");
   if (first && /^summary(?:[ \t]+#+)?$/i.test((first[2] ?? "").trim())) lines.shift();

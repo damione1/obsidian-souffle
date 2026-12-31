@@ -12,12 +12,21 @@ export const ZONE_LABELS: ZoneTexts = {
   transcript: "Transcript",
 };
 
+/** Without a regular expression: one that looks for spaces before a line end takes quadratic time on a long run of spaces. */
+export function trimLineEnds(text: string): string {
+  return text
+    .split("\n")
+    .map((line) => {
+      let end = line.length;
+      while (end > 0 && (line[end - 1] === " " || line[end - 1] === "\t")) end--;
+      return line.slice(0, end);
+    })
+    .join("\n");
+}
+
 /** Line ending changes, tidying of white space and ticked boxes must not count as edits. */
 function normalise(zone: Zone, text: string): string {
-  const tidy = text
-    .replace(/\r\n?/g, "\n")
-    .normalize("NFC")
-    .replace(/[ \t]+$/gm, "")
+  const tidy = trimLineEnds(text.replace(/\r\n?/g, "\n").normalize("NFC"))
     .replace(/\n{3,}/g, "\n\n")
     .replace(/^\n+|\n+$/g, "");
   return zone === "actions" ? tidy.replace(/^- \[.\] /gmu, "- [ ] ") : tidy;

@@ -1,6 +1,8 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import type { Meeting } from "../src/core/ports.ts";
+import { fileNames } from "../src/core/filename.ts";
+import { readIdentity } from "../src/core/identity.ts";
 import { merge } from "../src/core/merge.ts";
 import { localDateTime, newNote, render } from "../src/core/render.ts";
 import { EXAMPLE, EXAMPLE_NOTE } from "./example.ts";
@@ -110,6 +112,19 @@ test("summary: a backslash in the source does not undo an escape", () => {
 test("summary: lines made of one sign are not rules or underlines, and no line looks like a conflict", () => {
   assert.equal(summary("a\n---\nb\n===\nc\n* * *\nd\n  ___\n-"), "a\n\\---\nb\n\\===\nc\n\\* * *\nd\n  \\___\n\\-");
   assert.equal(summary("x\n>>>>>>> theirs"), "x\n\\>>>>>>> theirs");
+});
+
+test("long runs of white space do not take long", () => {
+  const spaces = " ".repeat(100_000);
+  const breaks = "\n".repeat(100_000);
+  const text = `a${spaces}b${breaks}c${spaces}`;
+  const strange = meeting({ title: text, summary: `# ${text}\n${text}`, decisions: [text], actionItems: [{ text, owner: text }], transcript: text });
+  const started = performance.now();
+  const note = `${newNote(strange, MAC, PARIS)}<!--${spaces}\nsouffle_id${spaces}\n${text}`;
+  assert.ok(merge(note, { ...strange, title: "New", actionItems: [...strange.actionItems, { text: "b", owner: null }] }).text.includes("# New"));
+  assert.equal(fileNames(strange, PARIS).next().value, "2026-12-30 a b c.md");
+  readIdentity(`---\n<!--${spaces}\nsouffle_id:${spaces}x y\n`);
+  assert.ok(performance.now() - started < 2000);
 });
 
 test("a hostile meeting gives a note that is stable at the next import", () => {

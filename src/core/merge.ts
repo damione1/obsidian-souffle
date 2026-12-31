@@ -1,7 +1,7 @@
 import { readIdentity } from "./identity.ts";
 import type { Meeting } from "./ports.ts";
 import { render } from "./render.ts";
-import { fingerprint, ZONES, type Zone } from "./zones.ts";
+import { fingerprint, trimLineEnds, ZONES, type Zone } from "./zones.ts";
 
 export type Outcome = "none" | "damaged" | "unchanged" | "updated" | "kept";
 
@@ -28,7 +28,7 @@ interface Replacement {
   text: string;
 }
 
-const MARKER_LIKE = /<!--[ \t]*\/?[ \t]*souffle:[ \t]*([a-z]*)/gi;
+const MARKER_LIKE = /<!--[ \t]*(?:\/[ \t]*)?souffle:[ \t]*([a-z]*)/gi;
 const OPENING = /^<!-- souffle:([a-z]+) ([0-9a-f]{16}) -->[ \t]*$/;
 const CLOSING = /^<!-- \/souffle:([a-z]+) -->[ \t]*$/;
 const ITEM = /^- \[(.)\] (.*)$/u;
@@ -72,7 +72,7 @@ function findZone(markers: Marker[], zone: Zone): "absent" | "damaged" | { open:
 function carryTicks(oldText: string, newText: string): string | null {
   const boxes = new Map<string, string[]>();
   for (const line of oldText.split(/\r\n|\r|\n/)) {
-    const [, box, item] = ITEM.exec(line.normalize("NFC").replace(/[ \t]+$/, "")) ?? [];
+    const [, box, item] = ITEM.exec(trimLineEnds(line.normalize("NFC"))) ?? [];
     if (box !== undefined && item !== undefined) boxes.set(item, [...(boxes.get(item) ?? []), box]);
   }
   const ticked = newText
