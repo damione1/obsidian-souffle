@@ -66,6 +66,7 @@ export function cutNoteText(path: string): string {
 }
 
 export function damagedText(zone: Zone): string {
+  if (zone === "participants") return "The participants property is there twice, or its marker lines are damaged.";
   return `Section "${ZONE_LABELS[zone]}": its marker lines are damaged.`;
 }
 

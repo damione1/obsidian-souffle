@@ -1,13 +1,13 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { fingerprint, ZONES } from "../src/core/zones.ts";
-import { EXAMPLE_NOTE } from "./example.ts";
+import { EXAMPLE, EXAMPLE_NOTE } from "./example.ts";
 
 test("the fingerprints printed in the specification are those of its example", () => {
   for (const zone of ZONES) {
     const found = new RegExp(`<!-- souffle:${zone} ([0-9a-f]{16}) -->\n([\\s\\S]*?)<!-- /souffle:${zone} -->`).exec(EXAMPLE_NOTE);
     assert.ok(found, zone);
-    assert.equal(fingerprint(zone, found[2] ?? ""), found[1], zone);
+    assert.equal(fingerprint(zone, zone === "participants" ? EXAMPLE.participants.join("\n") : (found[2] ?? "")), found[1], zone);
   }
 });
 

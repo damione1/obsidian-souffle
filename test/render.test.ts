@@ -42,7 +42,14 @@ test("an empty section is two marker lines with nothing between them", () => {
   for (const zone of ["participants", "notes", "summary", "decisions", "actions", "transcript"]) {
     assert.match(note, new RegExp(`^<!-- souffle:${zone} [0-9a-f]{16} -->\n<!-- /souffle:${zone} -->$`, "m"));
   }
-  assert.ok(note.endsWith("<!-- /souffle:transcript -->\n"));
+  assert.ok(note.endsWith("<!-- /souffle:participants -->\n"));
+});
+
+test("names of participants cannot break the properties, make a link or hold a template", () => {
+  const note = newNote(meeting({ participants: ['A "B" \\ C', "x: y #z", "a\nsouffle_id: other", "<% 1 %> [[link]]", "---", " ", "Zo\u{E9}"] }), MAC, PARIS);
+  assert.ok(note.includes('participants:\n  - "A \\"B\\" \\\\ C"\n  - "x: y #z"\n  - "a souffle_id: other"\n  - "% 1 % link"\n  - "---"\n  - "Zo\u{E9}"\n---\n'), note);
+  assert.deepEqual(readIdentity(note).ids, [EXAMPLE.id]);
+  assert.match(newNote(meeting({ participants: [" "] }), MAC, PARIS), /^participants: \[\]\n---$/m);
 });
 
 test("line breaks become LF and other control characters go", () => {

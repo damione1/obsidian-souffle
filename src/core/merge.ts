@@ -1,6 +1,7 @@
 import { readIdentity } from "./identity.ts";
 import type { Meeting } from "./ports.ts";
-import { plainTitle, render } from "./render.ts";
+import { findNames, printNames } from "./properties.ts";
+import { plainTitle, render, renderNames } from "./render.ts";
 import { fingerprint, trimLineEnds, ZONES, type Zone } from "./zones.ts";
 
 export type Outcome = "none" | "damaged" | "unchanged" | "updated" | "kept";
@@ -98,8 +99,7 @@ function mergeZone(
   const next = fingerprint(zone, rendered);
   if (rendered === "" || next === open.print) return { outcome: "unchanged", replacements: [] };
 
-  const printStart = open.start + `<!-- souffle:${zone} `.length;
-  const print: Replacement = { start: printStart, end: printStart + next.length, text: next };
+  const print = printReplacement(zone, open, next);
   if (current === open.print) {
     const content = zone === "actions" ? carryTicks(old, rendered) : rendered;
     if (content === null) return { outcome: "kept", replacements: [] };
@@ -109,6 +109,27 @@ function mergeZone(
   }
   if (current === next) return { outcome: "updated", replacements: [print] };
   return { outcome: "kept", replacements: [] };
+}
+
+/** The zone holds the fingerprint, and the property holds the names. */
+function mergeNames(text: string, open: Marker, meeting: Meeting): { outcome: Outcome; replacements: Replacement[] } {
+  const property = findNames(text);
+  if (property === "absent") return { outcome: "none", replacements: [] };
+  if (property === "damaged") return { outcome: "damaged", replacements: [] };
+  const names = renderNames(meeting);
+  const next = fingerprint("participants", names.join("\n"));
+  if (names.length === 0 || next === open.print) return { outcome: "unchanged", replacements: [] };
+
+  const current = property.names === null ? null : fingerprint("participants", property.names.join("\n"));
+  if (current !== open.print && current !== next) return { outcome: "kept", replacements: [] };
+  const replacements = [printReplacement("participants", open, next)];
+  if (current !== next) replacements.push({ start: property.start, end: property.end, text: printNames(names, property.lineEnding) });
+  return { outcome: "updated", replacements };
+}
+
+function printReplacement(zone: Zone, open: Marker, print: string): Replacement {
+  const start = open.start + `<!-- souffle:${zone} `.length;
+  return { start, end: start + print.length, text: print };
 }
 
 function findRefusal(text: string, id: string): Refusal | null {
@@ -129,7 +150,7 @@ export function writtenTitle(text: string): string | null {
 
 /**
  * Brings the changes of a meeting into its note. Only the text between two markers is replaced,
- * and only if its fingerprint shows that this plugin wrote it.
+ * and only if its fingerprint shows that this plugin wrote it. The same holds for the property with the participants.
  */
 export function merge(text: string, meeting: Meeting): MergeResult {
   const refusal = findRefusal(text, meeting.id);
@@ -140,12 +161,12 @@ export function merge(text: string, meeting: Meeting): MergeResult {
   const replacements: Replacement[] = [];
   const outcomes: Record<Zone, Outcome> = {
     title: "none",
-    participants: "none",
     notes: "none",
     summary: "none",
     decisions: "none",
     actions: "none",
     transcript: "none",
+    participants: "none",
   };
   for (const zone of ZONES) {
     const found = findZone(markers, zone);
@@ -154,7 +175,7 @@ export function merge(text: string, meeting: Meeting): MergeResult {
       outcomes[zone] = "damaged";
       continue;
     }
-    const result = mergeZone(text, zone, found, rendered[zone]);
+    const result = zone === "participants" ? mergeNames(text, found.open, meeting) : mergeZone(text, zone, found, rendered[zone]);
     outcomes[zone] = result.outcome;
     replacements.push(...result.replacements);
   }

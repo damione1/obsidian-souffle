@@ -39,17 +39,13 @@ A note looks like this:
 souffle_id: 7c0e5b0e-3f43-4a55-9b1a-0d8f4a4f2c11
 souffle_mac: 4f1c2a9e
 date: 2026-12-30T14:05:00
+participants:
+  - "Alice Martin"
+  - "Bob"
 ---
 <!-- souffle:title f915bcf363839256 -->
 # Weekly sync
 <!-- /souffle:title -->
-
-<!-- souffle:participants 79388b953e2cc3d5 -->
-## Participants
-
-- Alice Martin
-- Bob
-<!-- /souffle:participants -->
 
 <!-- souffle:notes c553f700cbfdba44 -->
 ## Notes
@@ -87,6 +83,9 @@ Ask about the price.
 
 **Them:** Yes, 12 January works.
 <!-- /souffle:transcript -->
+
+<!-- souffle:participants 061ad5912ec8da20 -->
+<!-- /souffle:participants -->
 ```
 
 The `<!-- souffle:... -->` lines are comments, which Obsidian does not show in reading view. They tell the plugin which text is its own.
@@ -101,9 +100,10 @@ To move to a new Mac, choose the folder of the old one. The new Mac then goes on
 
 ## What is kept and what is updated
 
-A note has seven sections: title, participants, notes, summary, decisions, action items and transcript. "Notes" holds what you typed in Soufflé.
+A note has six sections: title, notes, summary, decisions, action items and transcript. The participants are in the property `participants`. "Notes" holds what you typed in Soufflé.
 
-- **Text outside the sections is yours.** Write before, between or after them. The plugin never changes it. Properties and tags are yours too: the plugin writes three properties when it creates the note, and never again.
+- **Text outside the sections is yours.** Write before, between or after them. The plugin never changes it. Properties and tags are yours too. The plugin writes four properties when it creates the note, and later changes only `participants`.
+- **Participants are a property**, so you can filter on them, for example with `["participants":Alice]` in the search. If you change the list yourself, the plugin keeps yours.
 - **A section you did not change is updated** when the meeting changes in Soufflé.
 - **A section you changed is kept as it is.** The other sections are still updated. The result tells you when Soufflé has a newer version of a section you changed.
 - **Ticked action items stay ticked.** If a ticked item is no longer in Soufflé, the whole section is kept.
@@ -150,7 +150,7 @@ In your vault, it reads all Markdown notes to find the ones that belong to a mee
 - Another program that writes in the same note at the same instant, such as a sync tool, can conflict with the update.
 - A change of white space alone inside a section does not count as an edit, and may be replaced.
 - The cursor may move in an open note that is updated.
-- A section that is emptied in Soufflé keeps its last text in the note. For example, the last participant you remove stays.
+- A section or a list of participants that is emptied in Soufflé keeps its last text in the note. For example, the last participant you remove stays.
 - If more than 200 meetings start at the same millisecond, some cannot be listed. The result says so.
 - The plugin cannot write back to Soufflé.
 

@@ -1,3 +1,4 @@
+import { cleanName, printNames } from "./properties.ts";
 import type { ActionItem, Meeting } from "./ports.ts";
 import { closingMarker, fingerprint, openingMarker, trimLineEnds, ZONES, type ZoneTexts } from "./zones.ts";
 
@@ -61,8 +62,8 @@ function renderMarkdown(source: string, name: string): string {
     .replace(/^\n+/, "");
 }
 
-function renderList(items: string[]): string {
-  return items
+function renderDecisions(decisions: string[]): string {
+  return decisions
     .map(oneLine)
     .filter((text) => text !== "")
     .map((text) => `- ${text}`)
@@ -86,17 +87,25 @@ function renderTranscript(source: string): string {
     .replace(/^\n+|\n+$/g, "");
 }
 
-/** The text of each zone. An empty text means that Soufflé has nothing for this section. */
+/** The names for the property, never empty ones. */
+export function renderNames(meeting: Meeting): string[] {
+  return meeting.participants.map(cleanName).filter((name) => name !== "");
+}
+
+/**
+ * The text of each zone. An empty text means that Soufflé has nothing for this section.
+ * The names of the participants, one per line, go in a property: their zone holds the fingerprint only.
+ */
 export function render(meeting: Meeting): ZoneTexts {
   const section = (heading: string, body: string) => (body === "" ? "" : `## ${heading}\n\n${body}`);
   return {
     title: `# ${oneLine(meeting.title) || UNTITLED}`,
-    participants: section("Participants", renderList(meeting.participants)),
     notes: section("Notes", renderMarkdown(meeting.notes, "notes")),
     summary: section("Summary", renderMarkdown(meeting.summary, "summary")),
-    decisions: section("Decisions", renderList(meeting.decisions)),
+    decisions: section("Decisions", renderDecisions(meeting.decisions)),
     actions: section("Action items", renderActions(meeting.actionItems)),
     transcript: section("Transcript", renderTranscript(meeting.transcript)),
+    participants: renderNames(meeting).join("\n"),
   };
 }
 
@@ -121,9 +130,9 @@ export function newNote(meeting: Meeting, mac: string, timeZone: string): string
   const texts = render(meeting);
   const zones = ZONES.map((zone) => {
     const text = texts[zone];
-    const body = text === "" ? "" : `${text}\n`;
+    const body = text === "" || zone === "participants" ? "" : `${text}\n`;
     return `${openingMarker(zone, fingerprint(zone, text))}\n${body}${closingMarker(zone)}\n`;
   });
   const date = localDateTime(meeting.startedAt, timeZone);
-  return `---\nsouffle_id: ${meeting.id}\nsouffle_mac: ${mac}\ndate: ${date}\n---\n${zones.join("\n")}`;
+  return `---\nsouffle_id: ${meeting.id}\nsouffle_mac: ${mac}\ndate: ${date}\n${printNames(renderNames(meeting))}---\n${zones.join("\n")}`;
 }

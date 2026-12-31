@@ -129,17 +129,13 @@ The rename comes before the new heading is written, because the old heading is t
 souffle_id: 7c0e5b0e-3f43-4a55-9b1a-0d8f4a4f2c11
 souffle_mac: 4f1c2a9e
 date: 2026-12-30T14:05:00
+participants:
+  - "Alice Martin"
+  - "Bob"
 ---
 <!-- souffle:title f915bcf363839256 -->
 # Weekly sync
 <!-- /souffle:title -->
-
-<!-- souffle:participants 79388b953e2cc3d5 -->
-## Participants
-
-- Alice Martin
-- Bob
-<!-- /souffle:participants -->
 
 <!-- souffle:notes c553f700cbfdba44 -->
 ## Notes
@@ -177,12 +173,16 @@ Ask about the price.
 
 **Them:** Yes, 12 January works.
 <!-- /souffle:transcript -->
+
+<!-- souffle:participants 061ad5912ec8da20 -->
+<!-- /souffle:participants -->
 ```
 
 The fingerprints above are real and can serve as test values. The file ends with one line break.
 
-- **Properties are written once, at creation, and never again.** So the person's properties and tags, and a block that is not valid YAML, are safe. The three values need no YAML quoting. `date` is the local start time without offset, in the time zone at creation.
+- **The properties `souffle_id`, `souffle_mac` and `date` are written once, at creation, and never again.** They need no YAML quoting. `date` is the local start time without offset, in the time zone at creation. The only property that is updated is `participants` (5.6). So the person's properties and tags, and a block that is not valid YAML, are safe.
 - Nothing that depends on the time zone, the language or the clock goes in a zone. The same meeting gives the same text on every Mac and every day.
+- **`participants` is a property**, a list of names, so that notes can be filtered by person. Its zone at the end of the note is always empty: it only holds the fingerprint of the names. Control characters, line breaks and `< > [ ]` in a name become a space. Without participants the property is `[]`.
 - The seven zones are always written, in this order. An empty section is its two marker lines with nothing between them, not even a blank line. That keeps the place for a summary that arrives later, and shows nothing in reading view.
 - Sources: `title`, `metadata.participants` (names only), `notes`, `summary`, `structured_summary.decisions`, `structured_summary.action_items`, `transcript`. An empty title becomes `Untitled meeting`. Items that are empty after trimming are dropped. `owner`, when not empty, goes in bold before the text.
 - Speakers: the server labels paragraphs `Me: ` (microphone) and `Them: ` (system audio), or nothing. A line that starts with one of the two exact labels gets it in bold. Real names are not known.
@@ -193,7 +193,7 @@ Titles, names, notes, summaries and transcripts may contain anything, including 
 
 **All text**: CRLF, CR, U+2028 and U+2029 become LF; other control characters except tab are removed; U+FFFD becomes `?`; `&` that starts an HTML entity becomes `&amp;`; every `<` becomes `&lt;`. After this no marker, HTML or `<%` can exist in a zone.
 
-**Plain text** (title, participants, decisions, action items, owner, transcript): add `\` before each of `` \ ` * _ [ # ^ % $ ~ = ``. At the start of a line, also before `-`, `+` and `>`, and before the dot or bracket of a list number. Title, participants, items and owner are put on one line. In a transcript, trim each line and allow at most one blank line in a row.
+**Plain text** (title, decisions, action items, owner, transcript): add `\` before each of `` \ ` * _ [ # ^ % $ ~ = ``. At the start of a line, also before `-`, `+` and `>`, and before the dot or bracket of a list number. Title, items and owner are put on one line. In a transcript, trim each line and allow at most one blank line in a row.
 
 **Summary and notes** (Markdown written by a model or by the person): keep headings, lists and emphasis.
 - Drop the first line if it is a heading whose text is the name of the section, `Summary` or `Notes`, without regard to case. Stored summaries usually start with it.
@@ -207,7 +207,7 @@ Template syntax such as `{{title}}` stays as plain text: Obsidian expands it onl
 
 ### 5.1 Principle
 
-1. The plugin writes only between the two markers of a zone, and on the opening marker line. All other text is kept by slicing the string, never by parsing and printing it again.
+1. The plugin writes only between the two markers of a zone, on the opening marker line, and in the property `participants` (5.6). All other text is kept by slicing the string, never by parsing and printing it again.
 2. The opening marker holds a fingerprint of what the plugin last wrote there. The plugin replaces the content of a zone **only if that content still matches the fingerprint**. So the text it removes is always text it wrote.
 3. When in doubt (markers, identity, conflict, editor), it writes nothing and says so.
 
@@ -317,6 +317,21 @@ Line 3 matters because Soufflé clears decisions and action items when a finishe
 
 The guidelines prefer the `Editor` API for the active note. The plugin uses `Vault.process` for all notes, so that there is one path to prove safe. The cursor may move in an open note that is updated.
 
+### 5.6 The property with the participants
+
+The lines of the property are found without reading the rest of the YAML. They are `participants:` at the start of a line, then one `- name` per line, plain or in quotes, because Obsidian changes the quotes when the person edits another property. The fingerprint is that of the names, one per line, so the YAML style does not count.
+
+| Property | Action | Outcome |
+| --- | --- | --- |
+| Not there, or its zone is not there | Nothing. The person removed it. | none |
+| There twice, or damaged markers | Nothing. | attention |
+| Soufflé has no participant, or nothing new | Nothing. | unchanged |
+| The names match the fingerprint | Replace the lines of the property and the fingerprint. | updated |
+| The names are the new ones already | Replace the fingerprint only. | updated |
+| Other names, or written in a way this section does not describe (`[a, b]`, comments, nested values) | Nothing. | kept |
+
+`processFrontMatter` is not used: it writes the whole block again, and fails on YAML that is not valid.
+
 ## 6. Errors
 
 Errors that stop the import show a lasting notice. Only the last column says what was written.
@@ -411,7 +426,7 @@ Read on 31 December 2026 in the public repositories: [documentation](https://git
 | Requirements: no plugin id in command ids, no sample code, `fundingUrl` only for donations | Met. No `fundingUrl`. |
 | [Guidelines](https://docs.obsidian.md/plugins/releasing/guidelines): `this.app`, no `innerHTML`, sentence case, no default hotkey, no useless logs, clean up on unload, `normalizePath` | Met. Build elements with `createEl` or text. |
 | Guidelines: `Vault.process` rather than `Vault.modify` | Met |
-| Guidelines: `Editor` for the active note, `processFrontMatter` for properties | Not followed, on purpose: see 5.5, and 3.7 (properties are never changed). |
+| Guidelines: `Editor` for the active note, `processFrontMatter` for properties | Not followed, on purpose: see 5.5, and 5.6 (one property is changed, without touching the others). |
 | [Submission](https://docs.obsidian.md/plugins/releasing/submit-plugin): README, LICENSE, manifest at the root; release tag equal to the version, with `main.js` and `manifest.json` | Files ready. Publishing is not part of this work. |
 | [Review](https://docs.obsidian.md/community-directory/faq): runs the `build` script and the official ESLint rules | Script `build` is the production build; `npm run lint` uses `eslint-plugin-obsidianmd`. |
 
@@ -450,6 +465,7 @@ src/core/state.ts         shape of the state, id of a computer
 src/core/identity.ts      scan and choice of the note
 src/core/zones.ts         names of the zones, markers, fingerprints
 src/core/merge.ts         merge
+src/core/properties.ts    property with the participants
 src/core/render.ts        meeting to zones, new note
 src/core/filename.ts      file name, folder check
 src/source/souffle.ts     MeetingSource, client, process
@@ -538,7 +554,7 @@ Use `{}` and `[]` for the profile and the sessions, dates like `2026-12-30T13:05
 | A10 | A deleted note does not come back until the person asks | import, M6 |
 | A11 | Two notes with one id in the folder: neither is written, both are named. A copy outside the folder is ignored | import |
 | A12 | An existing file at the target path is unchanged and the new note gets a number | import, disk |
-| A13 | Properties, tags and invalid YAML are unchanged after an update, and the note is still recognised | merge, identity |
+| A13 | Properties other than `participants`, tags and invalid YAML are unchanged after an update; `participants` follows 5.6; and the note is still recognised | merge, identity |
 | A14 | Markers, `---`, headings, fences, comments, links, images, tags, HTML and template signs from the source stay plain text, and the note is stable at the next import. Exception: a full address such as `https://example.com` may stay clickable. It loads nothing by itself | render, merge, M2 |
 | A15 | A note with CRLF, trailing spaces or NFD text counts as unedited, and an update keeps CRLF | merge |
 | A16 | With an unchanged source, no write function is called | import, M4 |

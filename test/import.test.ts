@@ -162,7 +162,7 @@ test("participants and notes added later in Soufflé arrive in the note", async 
   await device.import();
   device.source.change("a", { participants: ["Alice", "Zoé"], notes: "Call back" });
   assert.equal(await device.import(), finished(0, 1, 0));
-  assert.match(vault.text(NOTE_A), /## Participants\n\n- Alice\n- Zoé\n/);
+  assert.match(vault.text(NOTE_A), /^participants:\n {2}- "Alice"\n {2}- "Zoé"\n---$/m);
   assert.match(vault.text(NOTE_A), /## Notes\n\nCall back\n/);
 });
 

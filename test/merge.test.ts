@@ -62,7 +62,6 @@ test("text outside the sections and the properties stay identical byte for byte"
 test("row 7: an edit or an addition keeps its section, and the others are updated", () => {
   const edits: [Zone, string, string][] = [
     ["title", "# Weekly sync", "# Weekly sync with Bob"],
-    ["participants", "- Bob", "- Bob, my friend"],
     ["notes", "- Bring the old plan", "- Bring the old plan and a pen"],
     ["summary", "- Release plan", "- Release plan\n\nMy own line"],
     ["decisions", "- Open the beta on 12 January", "* Open the beta on 12 January"],
@@ -77,6 +76,69 @@ test("row 7: an edit or an addition keeps its section, and the others are update
     const part = (note: string) => note.slice(note.indexOf(`<!-- souffle:${zone} `), note.indexOf(`<!-- /souffle:${zone} `));
     assert.equal(part(result.text), part(edited));
   }
+});
+
+const PROPERTY = 'participants:\n  - "Alice Martin"\n  - "Bob"\n';
+const withProperty = (property: string) => {
+  assert.ok(EXAMPLE_NOTE.includes(PROPERTY));
+  return EXAMPLE_NOTE.replace(PROPERTY, () => property);
+};
+
+test("participants: the same names in another YAML style count as unedited", () => {
+  const styles = [
+    "participants:\n  - Alice Martin\n  - Bob\n",
+    "participants:\n- 'Alice Martin'\n- Bob  \n",
+    "'participants':\n  - Alice Martin\n  - \"Bob\"\ntags:\n  - mine\n",
+    "participants:\n  - Alice Martin\n  - Bob\n\n# my comment\nrating: 3\n",
+  ];
+  for (const style of styles) {
+    const note = withProperty(style);
+    assert.equal(merge(note, EXAMPLE).text, note);
+    const result = merge(note, CHANGED);
+    assert.deepEqual(result.outcomes, all("updated"), style);
+    const rest = style.replace(/^.*participants.*\n(?: *- (?:.Alice Martin.|Alice Martin|"?Bob"?) *\n)+/, "");
+    assert.ok(result.text.includes(`\nparticipants:\n  - "Carol"\n${rest}---\n<!--`), result.text);
+  }
+});
+
+test("participants: a list the person changed, or wrote in another way, is kept and reported", () => {
+  const edits = [
+    'participants:\n  - "Alice Martin"\n',
+    'participants:\n  - "Alice Martin"\n  - "Bob"\n  - Mine\n',
+    "participants:\n  - Alice Martin\n  - Bob # my friend\n",
+    "participants: [Alice Martin, Bob]\n",
+    "participants: Alice\n",
+    "participants: []\n",
+    "participants:\n",
+    "participants:\n  - Alice Martin\n  - Bob\n\n  - Mine\n",
+    "participants:\n  - Alice Martin\n  - Bob\n    Mine\n",
+    "participants:\n  - Alice Martin\n  - Bob\n  # comment\n  - Mine\n",
+    "participants:\n  - Alice Martin\n  - name: Bob\n",
+  ];
+  for (const edit of edits) {
+    const note = withProperty(edit);
+    const result = merge(note, CHANGED);
+    assert.deepEqual(result.outcomes, { ...all("updated"), participants: "kept" }, edit);
+    assert.ok(result.text.includes(edit), edit);
+    assert.equal(merge(note, EXAMPLE).text, note, edit);
+  }
+});
+
+test("participants: a removed property stays removed, and a doubled one is reported", () => {
+  const removed = merge(withProperty(""), CHANGED);
+  assert.deepEqual(removed.outcomes, { ...all("updated"), participants: "none" });
+  assert.ok(!removed.text.includes("Carol"));
+  const doubled = merge(withProperty(PROPERTY + PROPERTY), CHANGED);
+  assert.equal(doubled.outcomes?.participants, "damaged");
+  assert.ok(!doubled.text.includes("Carol"));
+  const inText = merge(`${withProperty("")}\n${PROPERTY}`, CHANGED);
+  assert.equal(inText.outcomes?.participants, "none");
+});
+
+test("participants: the person made the same change", () => {
+  const same = merge(withProperty("participants:\n  - Carol\n"), CHANGED);
+  assert.equal(same.outcomes?.participants, "updated");
+  assert.ok(same.text.includes("participants:\n  - Carol\n"));
 });
 
 test("row 6: when both sides say the same, only the fingerprint changes", () => {
@@ -114,8 +176,9 @@ test("sections in another order are updated in place", () => {
   const blocks = EXAMPLE_NOTE.match(/<!-- souffle:[\s\S]*?<!-- \/souffle:.*-->\n/g) ?? [];
   const newBlocks = NEW_NOTE.match(/<!-- souffle:[\s\S]*?<!-- \/souffle:.*-->\n/g) ?? [];
   const head = EXAMPLE_NOTE.slice(0, EXAMPLE_NOTE.indexOf("<!--"));
+  const newHead = NEW_NOTE.slice(0, NEW_NOTE.indexOf("<!--"));
   assert.equal(blocks.length, 7);
-  assert.equal(merge(head + blocks.reverse().join("mine\n"), CHANGED).text, head + newBlocks.reverse().join("mine\n"));
+  assert.equal(merge(head + blocks.reverse().join("mine\n"), CHANGED).text, newHead + newBlocks.reverse().join("mine\n"));
 });
 
 test("row 2: damaged markers are reported and nothing changes in the section", () => {
