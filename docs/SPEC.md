@@ -40,7 +40,7 @@ Out: dictation into a note, transcription of audio files, writing back to Souffl
 ```
 
 - `folder`: absent until the person chooses it.
-- `mac`: 8 random hexadecimal characters, made with the first folder choice. Not derived from the computer or the person.
+- `mac`: 8 random hexadecimal characters, made with the first folder choice. Not derived from the computer or the person. At least one of them is `a`, `b`, `c`, `d` or `f`: a value such as `00012345` or `1234e567` is a number in YAML, and Obsidian would change it when the person edits the properties.
 - `filed`: ids of meetings this Mac has filed. Its only use is to remember a note deleted on purpose. Saved after each creation and at the end of a run.
 
 A value with the wrong shape is treated as absent. The documentation does not say what happens to this storage when a vault is moved or renamed. The plugin does not rely on it: losing it costs one question (the folder) and the memory of deletions, never text and never a duplicate of a note that is in the vault (section 5.3).
