@@ -29,33 +29,53 @@ export interface FakeSource {
   log: () => LogEntry[];
 }
 
-/** Gives `use` a client connected to a fake server, and removes everything afterwards. */
-export async function withFakeSource(script: Script, use: (fake: FakeSource) => Promise<void>, limits: Partial<Limits> = {}): Promise<void> {
+export interface FakeServer {
+  start: () => ChildProcessWithoutNullStreams;
+  children: ChildProcessWithoutNullStreams[];
+  log: () => LogEntry[];
+  /** Ends what still runs and removes the files. */
+  remove: () => void;
+}
+
+export function fakeServer(script: Script): FakeServer {
   const folder = mkdtempSync(join(tmpdir(), "meeting-filer-fake-"));
   const scriptPath = join(folder, "script.json");
   const logPath = join(folder, "log.jsonl");
   writeFileSync(scriptPath, JSON.stringify(script));
   writeFileSync(logPath, "");
-  const controller = new AbortController();
-  let child: ChildProcessWithoutNullStreams | null = null;
-  const launch = () => {
-    child = spawn(process.execPath, [SERVER, scriptPath, logPath], { cwd: "/", env: { HOME: folder } });
-    return child;
+  const children: ChildProcessWithoutNullStreams[] = [];
+  const remove = () => {
+    for (const child of children) child.kill("SIGKILL");
+    rmSync(folder, { recursive: true, force: true });
+    process.off("exit", remove);
   };
-  const started = () => {
-    if (!child) throw new Error("the fake server was not started");
-    return child;
+  // A test that reaches its time limit does not get to its own cleaning.
+  process.on("exit", remove);
+  return {
+    children,
+    start: () => {
+      const child = spawn(process.execPath, [SERVER, scriptPath, logPath], { cwd: "/", env: { HOME: folder } });
+      children.push(child);
+      return child;
+    },
+    log: () => readFileSync(logPath, "utf8").trim().split("\n").filter(Boolean).map((line) => JSON.parse(line) as LogEntry),
+    remove,
+  };
+}
+
+/** Gives `use` a client connected to a fake server, and removes everything afterwards. */
+export async function withFakeSource(script: Script, use: (fake: FakeSource) => Promise<void>, limits: Partial<Limits> = {}): Promise<void> {
+  const server = fakeServer(script);
+  const controller = new AbortController();
+  const child = () => {
+    const [first] = server.children;
+    if (!first) throw new Error("the fake server was not started");
+    return first;
   };
   try {
-    await use({
-      source: new SouffleSource(launch, delay, controller.signal, limits),
-      child: started,
-      controller,
-      log: () => readFileSync(logPath, "utf8").trim().split("\n").filter(Boolean).map((line) => JSON.parse(line) as LogEntry),
-    });
+    await use({ source: new SouffleSource(server.start, delay, controller.signal, limits), child, controller, log: server.log });
   } finally {
-    (child as ChildProcessWithoutNullStreams | null)?.kill("SIGKILL");
-    rmSync(folder, { recursive: true, force: true });
+    server.remove();
   }
 }
 

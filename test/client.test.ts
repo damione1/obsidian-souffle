@@ -3,9 +3,9 @@ import { spawn, type ChildProcessWithoutNullStreams } from "node:child_process";
 import { readFileSync } from "node:fs";
 import { test } from "node:test";
 import { MeetingError, SourceError, type SourceProblem } from "../src/core/ports.ts";
-import { findServer, SouffleSource } from "../src/source/souffle.ts";
+import { findServer, SouffleSource, type Delay } from "../src/source/souffle.ts";
 import type { Script } from "./fake-server.ts";
-import { delay, rawMeeting, withFakeSource, type FakeSource } from "./fake-source.ts";
+import { delay, fakeServer, rawMeeting, withFakeSource, type FakeSource } from "./fake-source.ts";
 
 const DAY = "2026-12-30T13:05:00+00:00";
 const problem = (name: SourceProblem) => (error: unknown) => error instanceof SourceError && error.problem === name;
@@ -231,6 +231,30 @@ test("aborting ends the server at once, even in the middle of a request", async 
     assert.equal(child().signalCode, "SIGTERM");
     await source.close();
   });
+});
+
+test("the time limit of a request ends with its answer", async () => {
+  let running = 0;
+  const counted: Delay = (action, milliseconds) => {
+    running++;
+    const cancel = delay(action, milliseconds);
+    return () => {
+      running--;
+      cancel();
+    };
+  };
+  const server = fakeServer({ meetings: [rawMeeting("a", DAY)] });
+  try {
+    const source = new SouffleSource(server.start, counted, new AbortController().signal);
+    await source.list();
+    assert.equal(running, 0);
+    await source.read("a");
+    assert.equal(running, 0);
+    await source.close();
+    assert.equal(running, 0);
+  } finally {
+    server.remove();
+  }
 });
 
 test("nothing starts after an abort, and closing before a start does nothing", async () => {
