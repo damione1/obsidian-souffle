@@ -1,0 +1,154 @@
+# Meeting Filer
+
+An Obsidian plugin that files your finished meetings from [Soufflé](https://usesouffle.app) as notes. Run the import again at any time: it brings changes in, does not make a second note for the same meeting, and does not replace what you wrote.
+
+**This plugin is new.** Its rules are covered by automated tests, but few people have used it. Keep a backup of your vault, as you should with any plugin that writes notes.
+
+Your transcripts become ordinary notes. If your vault is synced or shared, they go with it.
+
+Meeting Filer is an independent project. Soufflé is a separate app with its own licence.
+
+## What you need
+
+- A Mac
+- Obsidian 1.13 or later
+- Soufflé 0.24.0 or later, in the Applications folder
+
+## Install by hand
+
+You need [Node.js](https://nodejs.org) 24.3 or later to build the plugin.
+
+1. Get a copy of this project, and open a terminal in its folder.
+2. Run `npm ci`, then `npm run build`. This makes the file `main.js`.
+3. In your vault, create the folder `.obsidian/plugins/meeting-filer`.
+4. Copy `main.js` and `manifest.json` into it.
+5. Restart Obsidian. In Settings, under Community plugins, turn on Meeting Filer.
+
+## Use
+
+Open the command palette and run **Meeting Filer: Import meetings**.
+
+The first time, the plugin asks for a folder. Nothing is written before you choose. Then each finished meeting becomes one note. A meeting that is still being recorded is skipped until it ends.
+
+You can stop an import with the `Stop` button. Run it again to continue.
+
+A note looks like this:
+
+```markdown
+---
+souffle_id: 7c0e5b0e-3f43-4a55-9b1a-0d8f4a4f2c11
+souffle_mac: 4f1c2a9e
+date: 2026-12-30T14:05:00
+---
+<!-- souffle:title f915bcf363839256 -->
+# Weekly sync
+<!-- /souffle:title -->
+
+<!-- souffle:summary 436afd5cdcac632a -->
+## Summary
+
+- The beta opens on 12 January.
+
+### Topics
+- Release plan
+<!-- /souffle:summary -->
+
+<!-- souffle:decisions 74282c4d2346c72a -->
+## Decisions
+
+- Open the beta on 12 January
+<!-- /souffle:decisions -->
+
+<!-- souffle:actions 25921dec11b3ec29 -->
+## Action items
+
+- [ ] **Alice:** Write the release notes
+- [ ] Book the room
+<!-- /souffle:actions -->
+
+<!-- souffle:transcript 5cae5cfe4eeb0180 -->
+## Transcript
+
+**Me:** Shall we fix the date?
+
+**Them:** Yes, 12 January works.
+<!-- /souffle:transcript -->
+```
+
+The `<!-- souffle:... -->` lines are comments, which Obsidian does not show in reading view. They tell the plugin which text is its own.
+
+## One folder for each Mac
+
+If you use the same vault on two Macs, choose a different folder on each one. The folder setting stays on the computer: it is not in the vault, and it is not synced. Each Mac updates its own notes and leaves the notes of the other alone.
+
+To move to a new Mac, choose the folder of the old one. The new Mac then goes on with the same notes.
+
+## What is kept and what is updated
+
+A note has five sections: title, summary, decisions, action items and transcript.
+
+- **Text outside the sections is yours.** Write before, between or after them. The plugin never changes it. Properties and tags are yours too: the plugin writes three properties when it creates the note, and never again.
+- **A section you did not change is updated** when the meeting changes in Soufflé.
+- **A section you changed is kept as it is.** The other sections are still updated. The result tells you when Soufflé has a newer version of a section you changed.
+- **Ticked action items stay ticked.** If a ticked item is no longer in Soufflé, the whole section is kept.
+- **You can rename or move a note.** The plugin finds it again by its `souffle_id` property.
+- **You can delete a section**, with its two marker lines. It does not come back.
+- **You can delete a note.** It does not come back, unless you select "Deleted notes" in the plugin settings.
+
+Do not edit the marker lines. If they are damaged, the plugin leaves the section alone and tells you.
+
+If a note has an unresolved sync conflict, the plugin does not write in it.
+
+### Get a full new version of a note
+
+1. Remove the `souffle_id` line from the old note. The note stays, with everything in it.
+2. In the plugin settings, select "Deleted notes".
+3. Import again.
+
+This also brings back the other notes you deleted.
+
+## What it runs and reads
+
+This plugin uses things outside your vault:
+
+- It starts `souffle-mcp`, a small program inside the Soufflé app. This program reads the meeting database of Soufflé. The plugin has no other way to read your meetings, and it does not open the database itself.
+- It looks for the app in `/Applications` and in the `Applications` folder of your user account, nowhere else.
+- The program runs only during an import, and is ended afterwards.
+
+In your vault, it reads all Markdown notes to find the ones that belong to a meeting. It keeps nothing else from them.
+
+## Privacy
+
+- The plugin makes no network request. It has no account, no payment, no ads and no telemetry.
+- It asks for the title, times, summary, decisions, action items and transcript of meetings. It never asks for your dictations.
+- It writes notes in your vault. On this computer, outside the vault, it keeps the folder you chose, a random id for the computer, and the ids of the meetings it filed.
+- It does not write titles, text or paths in the developer console.
+- Text from a meeting is made harmless in the note: images, HTML, code, tags and note links in it stay plain text. A web address written in full can still show as a link.
+
+## Known limits
+
+- Do not type in a note while it is being updated. The plugin does not write in a note that has unsaved text, but a key pressed in the few milliseconds of the update itself could be lost.
+- Another program that writes in the same note at the same instant, such as a sync tool, can conflict with the update.
+- A change of white space alone inside a section does not count as an edit, and may be replaced.
+- The cursor may move in an open note that is updated.
+- If you rename a meeting in Soufflé, the heading of the note changes, but not the file name.
+- If more than 200 meetings start at the same millisecond, some cannot be listed. The result says so.
+- The plugin cannot write back to Soufflé.
+
+## Development
+
+```sh
+npm ci
+npm run build
+npm run lint
+npm run typecheck
+npm test
+```
+
+The tests use invented data in temporary folders. Some of them start the server of the installed app on an invented database, and are skipped when Soufflé 0.24.0 or later is not installed. Never start that server yourself without `SOUFFLE_DB`: it would open your real meetings.
+
+The rules of the plugin are in [docs/SPEC.md](docs/SPEC.md).
+
+## Licence
+
+[MIT](LICENSE)
