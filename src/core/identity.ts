@@ -18,7 +18,7 @@ export type Choice =
 
 const VALID_ID = /^[A-Za-z0-9_-]{1,64}$/;
 const PROPERTY = /^(souffle_id|souffle_mac)[ \t]*:[ \t]*(["']?)([A-Za-z0-9_-]{1,64})\2[ \t]*(?:[ \t]#.*)?$/;
-const ZONE_MARKER = /^<!--[ \t]*(?:\/[ \t]*)?souffle:/i;
+export const ZONE_MARKER = /^<!--[ \t]*(?:\/[ \t]*)?souffle:/i;
 
 export function isValidId(id: string): boolean {
   return VALID_ID.test(id);

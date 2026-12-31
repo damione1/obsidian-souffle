@@ -143,6 +143,9 @@ export class PretendObsidian {
   readonly notices: FakeNotice[] = [];
   readonly modals: FakeModal[] = [];
   readonly views: MarkdownView[] = [];
+  /** What Obsidian does with the links after a rename. It may wait for the person. */
+  updateLinks: () => Promise<void> = () => Promise.resolve();
+  readonly renameListeners = new Set<(file: File) => void>();
   onCreate: () => void = () => undefined;
   onProcess: () => void = () => undefined;
   readonly plugin: { onload(): void; onunload(): void };
@@ -253,16 +256,24 @@ export class PretendObsidian {
         iterateAllLeaves: (use: (leaf: { view: object }) => void) => [{}, ...views].forEach((view) => use({ view })),
       },
       fileManager: {
-        renameFile: ({ path }: File, newPath: string) => {
+        renameFile: (file: File, newPath: string) => {
+          const { path } = file;
           if (exists(newPath)) return Promise.reject(new Error("Destination file already exists!"));
           writes.push(`rename ${path} to ${newPath}`);
           files.set(newPath, files.get(path) ?? "");
           files.delete(path);
-          for (const { file } of views) if (file.path === path) file.path = newPath;
-          return Promise.resolve();
+          for (const view of views) if (view.file.path === path) view.file.path = newPath;
+          file.path = newPath;
+          for (const listener of this.renameListeners) listener(file);
+          return this.updateLinks();
         },
       },
       vault: {
+        on: (_: string, listener: (file: File) => void) => {
+          this.renameListeners.add(listener);
+          return listener;
+        },
+        offref: (listener: (file: File) => void) => this.renameListeners.delete(listener),
         adapter: { exists: (path: string) => Promise.resolve(exists(path)), read },
         getMarkdownFiles: () => [...files.keys()].filter((path) => path.endsWith(".md")).map((path) => ({ path })),
         getFiles: () => [...files.keys()].map((path) => ({ path })),

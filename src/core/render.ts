@@ -6,12 +6,16 @@ export const UNTITLED = "Untitled meeting";
 
 const ENTITY = /&(?=#\d+;|#x[0-9a-f]+;|[a-z][a-z0-9]*;)/gi;
 
-/** After this step, no HTML, marker or template tag can exist in the text. */
-function clean(text: string): string {
+export function withoutControls(text: string): string {
   return text
     .replace(/\r\n?|[\u{2028}\u{2029}]/gu, "\n")
     .replace(/[^\P{Cc}\n\t]/gu, "")
-    .replace(/\p{Cs}|\u{FFFD}/gu, "?")
+    .replace(/\p{Cs}|\u{FFFD}/gu, "?");
+}
+
+/** After this step, no HTML, marker or template tag can exist in the text. */
+function clean(text: string): string {
+  return withoutControls(text)
     .replace(ENTITY, "&amp;")
     .replace(/</g, "&lt;");
 }

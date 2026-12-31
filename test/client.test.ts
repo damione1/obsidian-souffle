@@ -181,14 +181,14 @@ async function listSafely(source: FakeSource["source"]): Promise<void> {
 
 test("missing sections are empty, and names, notes, decisions, items and owners are read", async () => {
   const structured = { decisions: ["d"], action_items: [{ text: "a", owner: "Alice" }, { text: "b", owner: null }, { text: "c" }], open_questions: ["q"] };
-  const meetings = [rawMeeting("none", DAY, { transcript: undefined }), rawMeeting("full", DAY, { summary: "s", structured_summary: structured, notes: "n", metadata: { participants: [{ name: "Alice", email: "a@example.com" }] } })];
+  const meetings = [rawMeeting("none", DAY, { transcript: undefined }), rawMeeting("full", DAY, { summary: "s", structured_summary: structured, notes: "n", metadata: { participants: [{ name: "Alice", email: "a@example.com" }, { name: "b@example.com", email: "b@example.com" }, { name: "Carol <c@example.com>", email: null }, { name: "D @ Home" }] } })];
   await withFakeSource({ meetings }, async ({ source }) => {
     await source.list();
     const none = await source.read("none");
     assert.deepEqual([none?.summary, none?.decisions, none?.actionItems, none?.transcript], ["", [], [], ""]);
     const full = await source.read("full");
-    assert.deepEqual([none?.participants, none?.notes, full?.participants, full?.notes], [[], "", ["Alice"], "n"]);
-    assert.ok(!JSON.stringify(full).includes("a@example.com"));
+    assert.deepEqual([none?.participants, none?.notes, full?.participants, full?.notes], [[], "", ["Alice", "", "Carol", "D @ Home"], "n"]);
+    assert.ok(!JSON.stringify(full).includes("example.com"));
     assert.deepEqual(full?.decisions, ["d"]);
     assert.deepEqual(full?.actionItems, [{ text: "a", owner: "Alice" }, { text: "b", owner: null }, { text: "c", owner: null }]);
     await source.close();

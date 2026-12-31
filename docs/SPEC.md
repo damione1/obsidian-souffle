@@ -109,7 +109,7 @@ On the first line, "unchanged" counts the notes that were read and compared and 
 
 `YYYY-MM-DD Title.md`, with the date of `started_at` in the time zone of the Mac at creation. `started_at` is in UTC in the source.
 
-Title for the file, in this order: NFC normalisation; replace control characters and `* " \ / < > : | ? # ^ [ ]` with a space; collapse white space; trim; cut at a character boundary (`Intl.Segmenter`) so that it is at most 180 bytes in UTF-8; trim spaces and dots at the end. If nothing is left: `Meeting`.
+Title for the file, in this order: line breaks, control characters and invalid characters as in section 4; NFC normalisation; replace line breaks, tabs and `* " \ / < > : | ? # ^ [ ]` with a space; collapse white space; trim; cut at a character boundary (`Intl.Segmenter`) so that it is at most 180 bytes in UTF-8; trim spaces and dots at the end. If nothing is left: `Meeting`.
 
 If the name is taken in the folder, whoever owns that file, add ` (2)`, ` (3)`, up to 99. Compare without case and in NFC, because the Mac file system does. `Vault.create` throws when the file exists: then check `adapter.exists`, and try the next number if it is true. But first read that file. If it holds the id of the meeting, or the start of the note, or cannot be read, it may be a cut note: stop at once and name it (section 6), because a second try would give two notes with one id. The plugin never deletes it. If the creation of the next number fails too, stop as in section 6, "cannot be written": a full disk can leave an empty file at each try. After 99 names, the meeting counts as one that fails. A file that exists is never opened for writing here.
 
@@ -120,7 +120,7 @@ If the name is taken in the folder, whoever owns that file, add ` (2)`, ` (3)`, 
 
 Otherwise the person chose the name or the heading, and the file keeps its name. The date in the name does not change, nor does the folder. The number rule above applies to the new name. An existing file is never replaced.
 
-The rename comes before the new heading is written, because the old heading is the proof that the plugin chose the name. If the import stops in between, the next one writes the heading. The rename goes through `FileManager.renameFile`, which updates the links to the note as the person set it in Obsidian, and may ask. It is not done while an editor has unsaved text (5.5). If it fails, the text is still updated and the note is reported: `could not rename this note after its new title.`
+The rename comes before the new heading is written, because the old heading is the proof that the plugin chose the name. `Stop` between the two still lets the heading be written. After an unload or an error in between, the next import writes it. If the title has changed once more by then, the file keeps its name from then on. The rename goes through `FileManager.renameFile`, which updates the links to the note as the person set it in Obsidian, and may ask. The plugin goes on as soon as the file has its new name. If several renamed notes have links, Obsidian asks for one after the other, and the next rename waits for the answer. It is not done while an editor has unsaved text (5.5). If it fails, the text is still updated and the note is reported: `could not rename this note after its new title.`
 
 ### 3.7 The note
 
@@ -319,7 +319,7 @@ The guidelines prefer the `Editor` API for the active note. The plugin uses `Vau
 
 ### 5.6 The property with the participants
 
-The lines of the property are found without reading the rest of the YAML. They are `participants:` at the start of a line, then one `- name` per line, plain or in quotes, because Obsidian changes the quotes when the person edits another property. The fingerprint is that of the names, one per line, so the YAML style does not count.
+The lines of the property are found without reading the rest of the YAML, between the first line and the closing `---`. If a zone marker comes first, the block is not closed and nothing is touched. They are `participants:` at the start of a line, then one `- name` per line, plain or in quotes, because Obsidian changes the quotes when the person edits another property. The fingerprint is that of the names, one per line, so the YAML style does not count.
 
 | Property | Action | Outcome |
 | --- | --- | --- |
@@ -392,7 +392,7 @@ Ignore notifications and unknown ids. Check the type of each field used and igno
 
 **List.** `list_meetings` with `limit: 200`, the maximum. The order is newest first and there is no cursor. While a page is full, ask again with `to` set to the `started_at` of its last entry, copied as received. `to` is inclusive, so remove duplicates by id. If a full page brings no new id, more than 200 meetings share one millisecond: set `to` to that millisecond, then one millisecond earlier each time a full page brings nothing new, go on, and return `complete: false`. The first step matters when the date has a fraction of a millisecond, which the server rounds: going back at once could hide an older meeting. A date later than `to` in an answer is an invalid answer, so a server that ignores `to` cannot make the loop endless. Then the result adds `Some meetings could not be listed because too many start at the same time.` Never send a date that was not checked: the server answers an invalid `to` with an empty list and no error.
 
-**Read.** `get_meeting` with `include: ["transcript", "summary", "notes", "metadata"]`. The metadata holds the names of the participants, and also their e-mail addresses, which the plugin drops at once. The compact transcript is not asked for. The list does not say when a meeting changed, so each meeting is read at each import. In a trial, 1,000 meetings of 200 segments took 5.6 s. If a meeting is being recorded, the server asks the running app to save its text first and waits up to 2 s per read.
+**Read.** `get_meeting` with `include: ["transcript", "summary", "notes", "metadata"]`. The metadata holds the names of the participants, and also their e-mail addresses, which the plugin drops at once. Soufflé uses the address as the name of a calendar guest who has none, so words that look like an address are taken out of the names, and a guest with nothing else is left out. The compact transcript is not asked for. The list does not say when a meeting changed, so each meeting is read at each import. In a trial, 1,000 meetings of 200 segments took 5.6 s. If a meeting is being recorded, the server asks the running app to save its text first and waits up to 2 s per read.
 
 **Output.** Decode with a streaming UTF-8 decoder (`setEncoding("utf8")`), because characters are split between pieces. Keep pieces in an array and join them at the line break. One answer can be very large: 16.8 MB in 257 pieces in a trial. Above 256 MB for one line, stop as an invalid answer. Read stderr, keep its last 4 KB in memory for the checks of section 6.
 

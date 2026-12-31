@@ -125,8 +125,13 @@ test("a new title renames the file through the file manager, which looks after t
     obsidian.files.delete(path);
     obsidian.put("Meetings/2026-12-30 Old.md", old);
     obsidian.writes.length = 0;
+    let answer: () => void = () => undefined;
+    obsidian.updateLinks = () => new Promise((resolve) => { answer = resolve; });
     obsidian.import();
+    // The import ends although the person has not answered about the links.
     await obsidian.notice("Import finished. 0 new, 1 updated");
+    answer();
+    await obsidian.until(() => (obsidian.renameListeners.size === 0 ? true : undefined));
     assert.deepEqual(obsidian.writes, [`rename Meetings/2026-12-30 Old.md to ${path}`, `process ${path}`]);
     assert.match(obsidian.files.get(path) ?? "", /^# New$/m);
   });

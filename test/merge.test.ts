@@ -135,6 +135,22 @@ test("participants: a removed property stays removed, and a doubled one is repor
   assert.equal(inText.outcomes?.participants, "none");
 });
 
+test("participants: names that start with a sign and lost their quotes are read", () => {
+  const signs: Meeting = { ...EXAMPLE, participants: ["-x", "?x", ":x"] };
+  const note = newNote(signs, "4f1c2a9e", "Europe/Paris").replace(/^( {2}- )"(.*)"$/gm, "$1$2");
+  assert.ok(note.includes("  - -x\n  - ?x\n  - :x\n"));
+  assert.equal(merge(note, CHANGED).outcomes?.participants, "updated");
+});
+
+test("participants: without the closing line of the properties, a list in the text of the person is not touched", () => {
+  const open = withProperty("").replace(/^(date: .*\n)---\n/m, "$1");
+  assert.notEqual(open, withProperty(""));
+  const mine = `\n${PROPERTY}\n---\nmore\n`;
+  const result = merge(open + mine, CHANGED);
+  assert.equal(result.outcomes?.participants, "none");
+  assert.ok(result.text.endsWith(mine));
+});
+
 test("participants: the person made the same change", () => {
   const same = merge(withProperty("participants:\n  - Carol\n"), CHANGED);
   assert.equal(same.outcomes?.participants, "updated");

@@ -1,5 +1,5 @@
 import type { Meeting } from "./ports.ts";
-import { localDateTime, UNTITLED } from "./render.ts";
+import { localDateTime, UNTITLED, withoutControls } from "./render.ts";
 
 const MAX_TITLE_BYTES = 180;
 const FORBIDDEN = /[*"\\/<>:|?#^[\]]|\p{Cc}/u;
@@ -33,10 +33,9 @@ function cutToBytes(text: string, limit: number): string {
 }
 
 function titleForFile(title: string): string {
-  const spaced = title
+  const spaced = withoutControls(title)
     .normalize("NFC")
     .replace(new RegExp(FORBIDDEN, "gu"), " ")
-    .replace(/\p{Cs}/gu, " ")
     .replace(/\s+/g, " ")
     .trim();
   return cutToBytes(spaced, MAX_TITLE_BYTES).replace(/[ .]+$/, "") || "Meeting";

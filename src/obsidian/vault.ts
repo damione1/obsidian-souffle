@@ -39,8 +39,16 @@ export class ObsidianVault implements VaultPort {
     await this.#app.vault.create(path, text);
   }
 
+  /** Does not wait for the links in other notes: Obsidian may ask the person about them first. */
   async rename(path: string, newPath: string): Promise<void> {
-    await this.#app.fileManager.renameFile(this.#file(path), newPath);
+    const { vault, fileManager } = this.#app;
+    const file = this.#file(path);
+    await new Promise<void>((resolve, reject) => {
+      const moved = vault.on("rename", (renamed) => {
+        if (renamed === file) resolve();
+      });
+      fileManager.renameFile(file, newPath).then(resolve, reject).finally(() => vault.offref(moved));
+    });
   }
 
   async createFolder(path: string): Promise<void> {

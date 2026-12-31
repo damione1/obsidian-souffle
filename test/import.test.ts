@@ -133,6 +133,27 @@ test("a file that cannot be renamed is reported, and its text is still updated",
   assert.match(vault.text(NOTE_A), /^# New$/m);
 });
 
+test("a rename that fails again at each try is reported once", async () => {
+  const { vault, device, source } = await setUpFiled("a");
+  source.change("a", { title: "New" });
+  vault.before = (operation) => {
+    if (operation === "rename") throw new Error("EACCES");
+    if (operation === "process") vault.editors.set(NOTE_A, ["typing"]);
+  };
+  device.onWait = () => vault.editors.clear();
+  await device.import();
+  assert.equal(device.details.filter((detail) => detail.includes("could not rename")).length, 1);
+});
+
+test("a note that is renamed when the person selects Stop still gets its heading", async () => {
+  const { vault, device, source } = await setUpFiled("a", "b");
+  for (const id of ["a", "b"]) source.change(id, { title: `New ${id}` });
+  vault.before = (operation) => { if (operation === "rename") device.stop(); };
+  assert.match(await device.import(), /^Import stopped\. 0 new, 1 updated/);
+  assert.deepEqual(vault.paths(), [NOTE_B, "Meetings/2026-12-30 New a.md"]);
+  assert.match(vault.text("Meetings/2026-12-30 New a.md"), /^# New a$/m);
+});
+
 test("a file whose links could not be updated has its new name all the same", async () => {
   const { vault, device, source } = await setUpFiled("a");
   source.change("a", { title: "New" });
@@ -544,7 +565,7 @@ test("a folder changed during an import applies to the next one", async () => {
 });
 
 /** Interrupts an import at every possible place, then checks what is in the vault and that the next import ends the work. */
-async function interruptEverywhere(interrupt: (device: Device) => void, check: (shown: string) => void): Promise<void> {
+async function interruptEverywhere(interrupt: (device: Device) => void, check: (shown: string) => void, finishesRename: boolean): Promise<void> {
   const meetings = (["a", "b", "c", "d"] as const).map((id) => aMeeting(id));
   const changed = (meeting: Meeting): Meeting => ({ ...meeting, title: `New ${meeting.title}` });
   let interruptions = 0;
@@ -571,7 +592,9 @@ async function interruptEverywhere(interrupt: (device: Device) => void, check: (
     if (writesAtInterrupt === -1) break;
     interruptions++;
     check(shown);
-    assert.equal(vault.writes.length, writesAtInterrupt, `place ${place}: a write started after the interruption`);
+    const later = vault.writes.slice(writesAtInterrupt);
+    const finishesNote = finishesRename && later.length === 1 && vault.writes[writesAtInterrupt - 1]?.startsWith("rename") && later[0]?.startsWith("process");
+    assert.ok(later.length === 0 || finishesNote, `place ${place}: a write started after the interruption`);
     const mac = device.state.mac ?? "";
     const whole = new Set([...Object.values(old), ...meetings.map((meeting) => newNote(changed(meeting), mac, PARIS))]);
     for (const [path, text] of Object.entries(vault.snapshot())) assert.ok(whole.has(text), `place ${place}: ${path} is not whole`);
@@ -592,12 +615,12 @@ test("stop at any point leaves whole notes, and the next import finishes the wor
   await interruptEverywhere((device) => device.stop(), (shown) => {
     assert.match(shown, /^Import (stopped\. \d new, \d updated, \d unchanged\.\nRun it again to continue\.|finished\. .*)$/);
     seen.add(shown);
-  });
+  }, true);
   assert.ok([...seen].some((shown) => shown.startsWith("Import stopped.")));
 });
 
 test("unload at any point leaves whole notes, shows nothing more, and nothing starts afterwards", async () => {
-  await interruptEverywhere((device) => device.importer.unload(), (shown) => assert.equal(shown, ""));
+  await interruptEverywhere((device) => device.importer.unload(), (shown) => assert.equal(shown, ""), false);
   const { vault, device } = setUp("a");
   device.importer.unload();
   assert.equal(await device.import(), "");

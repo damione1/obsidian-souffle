@@ -56,6 +56,11 @@ function optionalList(value: unknown): unknown[] {
   return value;
 }
 
+/** Soufflé uses the e-mail address of a calendar guest who has no name. */
+function withoutAddresses(name: string): string {
+  return name.split(/\s+/).filter((word) => !/[^@]@[^@]/.test(word)).join(" ");
+}
+
 function readMeeting(fields: Fields, id: string): Meeting {
   const startedAt = parseDate(fields.started_at);
   const { title, is_ongoing: ongoing } = fields;
@@ -71,7 +76,7 @@ function readMeeting(fields: Fields, id: string): Meeting {
     ongoing,
     participants: optionalList(metadata.participants).map((participant) => {
       if (!isFields(participant)) throw new MeetingError();
-      return optionalText(participant.name);
+      return withoutAddresses(optionalText(participant.name));
     }),
     notes: optionalText(fields.notes),
     summary: optionalText(fields.summary),

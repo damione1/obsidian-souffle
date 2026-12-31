@@ -1,3 +1,4 @@
+import { ZONE_MARKER } from "./identity.ts";
 import { trimLineEnds } from "./zones.ts";
 
 export interface NamesProperty {
@@ -34,7 +35,7 @@ function readScalar(source: string): string | null {
     }
   }
   if (text.startsWith("'")) return /^'(?:[^']|'')*'$/.test(text) ? text.slice(1, -1).replaceAll("''", "'") : null;
-  return text === "" || /^[-?:,[\]{}#&*!|>%@`]|: |:$|\s#/.test(text) ? null : text;
+  return text === "" || /^[,[\]{}#&*!|>%@`]|^[-?:](?:\s|$)|: |:$|\s#/.test(text) ? null : text;
 }
 
 /** Finds the property without reading the rest of the YAML, which may be broken. */
@@ -47,7 +48,7 @@ export function findNames(text: string): NamesProperty | "absent" | "damaged" {
     const start = line.lastIndex;
     const [whole = "", content = "", ending = ""] = line.exec(text) ?? [];
     const fence = trimLineEnds(content) === "---";
-    if (lines.length === 0 && !fence) return "absent";
+    if ((lines.length === 0 && !fence) || ZONE_MARKER.test(content)) return "absent";
     closed = lines.length > 0 && fence;
     lines.push({ content, ending, start, end: start + whole.length });
   }

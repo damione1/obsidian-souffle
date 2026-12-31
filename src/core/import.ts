@@ -386,20 +386,23 @@ class ImportRun {
       const text = await vault.read(path);
       result = merge(text, meeting);
       let busy = result.text !== text;
+      let renamed = false;
       for (let retry = 0; busy; retry++) {
         if (retry > EDITOR_RETRIES) {
           this.#report.attention.push({ what: path, reason: TEXT.beingEdited });
           return;
         }
         if (retry > 0) await this.#env.wait(EDITOR_WAIT);
-        if (this.#mustStop()) return;
+        if (renamed ? this.#abort.signal.aborted : this.#mustStop()) return;
         busy = this.#isBeingEdited(path, await vault.read(path));
         if (busy) continue;
         path = await this.#followTitle(path, meeting);
-        if (this.#mustStop()) return;
+        // A renamed note gets its new heading even after Stop: a later import could not tell that the name is not the person's.
+        renamed = path !== found;
+        if (renamed ? this.#abort.signal.aborted : this.#mustStop()) return;
         await vault.process(path, (current) => {
           written = false;
-          if (this.#stopRequested) return null;
+          if (renamed ? this.#abort.signal.aborted : this.#stopRequested) return null;
           result = merge(current, meeting);
           if (result.text === current) return null;
           busy = this.#isBeingEdited(path, current);
@@ -445,7 +448,10 @@ class ImportRun {
         break;
       }
     }
-    if (tried) this.#report.attention.push({ what: path, reason: TEXT.cannotRename });
+    const { attention } = this.#report;
+    if (tried && !attention.some(({ what, reason }) => what === path && reason === TEXT.cannotRename)) {
+      attention.push({ what: path, reason: TEXT.cannotRename });
+    }
     return path;
   }
 

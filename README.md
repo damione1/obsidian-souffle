@@ -107,7 +107,7 @@ A note has six sections: title, notes, summary, decisions, action items and tran
 - **A section you did not change is updated** when the meeting changes in Soufflé.
 - **A section you changed is kept as it is.** The other sections are still updated. The result tells you when Soufflé has a newer version of a section you changed.
 - **Ticked action items stay ticked.** If a ticked item is no longer in Soufflé, the whole section is kept.
-- **The file name follows the title** when you rename a meeting in Soufflé. The date stays at the start. Obsidian updates the links to the note, as you set it in its settings.
+- **The file name follows the title** when you rename a meeting in Soufflé. The date stays at the start. Obsidian updates the links to the note, as you set it in its settings. It may ask you first, once for each renamed note that has links.
 - **You can rename or move a note.** The plugin finds it again by its `souffle_id` property. A file name you chose, or a heading you changed, stays yours: the file is not renamed any more.
 - **You can delete a section**, with its two marker lines. It does not come back.
 - **You can delete a note.** It does not come back, unless you select "Deleted notes" in the plugin settings. It can also come back once if Obsidian loses the data it keeps on this computer, for example after you reinstall it.
@@ -137,7 +137,7 @@ In your vault, it reads all Markdown notes to find the ones that belong to a mee
 ## Privacy
 
 - The plugin makes no network request. It has no account, no payment, no ads and no telemetry.
-- It asks for the title, times, participants, notes, summary, decisions, action items and transcript of meetings. It writes the names of participants, never their e-mail addresses. It never asks for your dictations.
+- It asks for the title, times, participants, notes, summary, decisions, action items and transcript of meetings. It writes the names of participants, never their e-mail addresses. A guest who has only an address in Soufflé is left out. It never asks for your dictations.
 - It writes notes in your vault. On this computer, outside the vault, it keeps the folder you chose, a random id for the computer, the ids of the meetings it filed, and the random ids of computers whose notes it took over.
 - It does not write titles, text or paths in the developer console.
 - Text from a meeting is made harmless in the note: images, HTML, code, tags and note links in it stay plain text. An address written in full, such as `https://example.com`, can still show as a link.

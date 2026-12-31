@@ -1,6 +1,8 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { fileNames, isFolderAllowed, isInside, newNames } from "../src/core/filename.ts";
+import { writtenTitle } from "../src/core/merge.ts";
+import { newNote } from "../src/core/render.ts";
 import { EXAMPLE } from "./example.ts";
 
 const PARIS = "Europe/Paris";
@@ -50,6 +52,10 @@ test("a new title changes a name the plugin gave, and no other", () => {
   assert.equal(next("2026-12-30 Old (2) (3).md", "Old (2)"), "2026-12-30 New.md");
   assert.equal(next("2026-12-30 Re\u{301}union.md", "R\u{E9}union"), "2026-12-30 New.md");
   assert.equal(next("2026-12-30 Meeting.md", "Untitled meeting"), "2026-12-30 New.md");
+  for (const title of ["A\u{7}B", "A\u{FFFD}B", "A\u{2028}B"]) {
+    const note = newNote({ ...EXAMPLE, title }, "4f1c2a9e", PARIS);
+    assert.equal(next(nameOf(title), writtenTitle(note) ?? ""), "2026-12-30 New.md", JSON.stringify(title));
+  }
   for (const name of ["Old.md", "2026-12-30 Old mine.md", "2026-12-30 Old (mine).md", "x 2026-12-30 Old.md", "2026-12-30 old.md"]) assert.equal(next(name, "Old"), undefined, name);
   assert.equal(next("2026-12-30 Old.md", "Old", "Old?"), undefined);
 });
