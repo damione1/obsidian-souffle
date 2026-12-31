@@ -16,8 +16,11 @@ export class ObsidianVault implements VaultPort {
     return this.#app.vault.getMarkdownFiles().map((file) => file.path);
   }
 
+  /** A file that a failed creation has left may not be in the index yet. */
   read(path: string): Promise<string> {
-    return this.#app.vault.read(this.#file(path));
+    const { vault } = this.#app;
+    const file = vault.getFileByPath(path);
+    return file ? vault.read(file) : vault.adapter.read(path);
   }
 
   async process(path: string, change: (text: string) => string | null): Promise<void> {

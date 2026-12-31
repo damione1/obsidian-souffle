@@ -19,7 +19,7 @@ export type Choice =
 
 const VALID_ID = /^[A-Za-z0-9_-]{1,64}$/;
 const PROPERTY = /^(souffle_id|souffle_mac)[ \t]*:[ \t]*(["']?)([A-Za-z0-9_-]{1,64})\2[ \t]*(?:[ \t]#.*)?$/;
-const ZONE_MARKER = /^<!--[ \t]*\/?[ \t]*souffle:/i;
+const ZONE_MARKER = /^<!--[ \t]*(?:\/[ \t]*)?souffle:/i;
 
 export function isValidId(id: string): boolean {
   return VALID_ID.test(id);
@@ -50,10 +50,10 @@ export function readIdentity(text: string): NoteIdentity {
 export function chooseNote(
   id: string,
   notes: FoundNote[],
-  { folder, mac, filed }: { folder: string; mac: string; filed: ReadonlySet<string> },
+  { folder, macs, filed }: { folder: string; macs: ReadonlySet<string>; filed: ReadonlySet<string> },
 ): Choice {
   const inside = notes.filter((note) => isInside(note.path, folder));
-  const mine = notes.filter((note) => !inside.includes(note) && note.macs.includes(mac));
+  const mine = notes.filter((note) => !inside.includes(note) && note.macs.some((mac) => macs.has(mac)));
   for (const candidates of [inside, mine]) {
     const [only, ...others] = candidates;
     if (only === undefined) continue;

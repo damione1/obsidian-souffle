@@ -1,8 +1,9 @@
-import { fileNames } from "./filename.ts";
-import { chooseNote, isValidId, readIdentity, type FoundNote } from "./identity.ts";
+import { fileNames, isInside } from "./filename.ts";
+import { chooseNote, isValidId, readIdentity, type Choice, type FoundNote } from "./identity.ts";
 import { merge, type MergeResult } from "./merge.ts";
 import {
   cannotWriteText,
+  cutNoteText,
   damagedText,
   firstLine,
   keptText,
@@ -16,7 +17,7 @@ import {
 } from "./messages.ts";
 import { MeetingError, SourceError, type Meeting, type MeetingHeader, type MeetingSource, type StatePort, type VaultPort } from "./ports.ts";
 import { newNote } from "./render.ts";
-import { withFolder } from "./state.ts";
+import { saveState, withFolder } from "./state.ts";
 import { ZONES, type Zone } from "./zones.ts";
 
 const SCAN_BATCH = 50;
@@ -54,6 +55,20 @@ export interface ImportEnv {
 
 class WriteError extends Error {
   override name = "WriteError";
+  /** The note that may be cut, if there is one. */
+  readonly path: string | null;
+
+  constructor(path: string | null = null) {
+    super();
+    this.path = path;
+  }
+}
+
+/** The first free name among Meetings, Meetings 2, Meetings 3 and so on. */
+export async function suggestFolder(vault: VaultPort): Promise<string> {
+  let suggestion = "Meetings";
+  for (let number = 2; await vault.exists(suggestion); number++) suggestion = `Meetings ${number}`;
+  return suggestion;
 }
 
 /** Runs one import at a time. */
@@ -93,7 +108,7 @@ export class Importer {
       return;
     }
     try {
-      state.save({ ...state.load(), filed: [] });
+      saveState(state, { ...state.load(), filed: [] });
       ui.inform(TEXT.deletionsForgotten);
     } catch {
       ui.inform(TEXT.stateNotSaved);
@@ -113,12 +128,14 @@ class ImportRun {
     leftAlone: 0,
     kept: [],
     attention: [],
+    unread: [],
     failed: [],
     listComplete: true,
     stateSaved: true,
   };
   readonly #notes = new Map<string, FoundNote[]>();
   readonly #filed = new Set<string>();
+  readonly #taken = new Set<string>();
   #folder = "";
   #mac = "";
   #stopRequested = false;
@@ -171,11 +188,11 @@ class ImportRun {
     let current = state.load();
     if (current.folder === null) {
       if (this.#stopRequested) return false;
-      const folder = await ui.askFolder(await this.#suggestFolder());
+      const folder = await ui.askFolder(await suggestFolder(this.#env.vault));
       if (folder === null || this.#stopRequested) return false;
       current = withFolder(state.load(), folder);
       try {
-        state.save(current);
+        saveState(state, current);
       } catch {
         ui.fail([TEXT.stateNotSaved], []);
         return false;
@@ -185,20 +202,21 @@ class ImportRun {
     this.#folder = folder;
     this.#mac = mac;
     for (const id of current.filed) this.#filed.add(id);
+    for (const id of current.taken) this.#taken.add(id);
     return true;
-  }
-
-  async #suggestFolder(): Promise<string> {
-    let suggestion = "Meetings";
-    for (let number = 2; await this.#env.vault.exists(suggestion); number++) suggestion = `Meetings ${number}`;
-    return suggestion;
   }
 
   /** The folder may have been changed in the settings since the start: that choice is kept. */
   #saveState(): void {
     try {
-      const { folder, mac } = this.#env.state.load();
-      this.#env.state.save({ folder: folder ?? this.#folder, mac: mac ?? this.#mac, filed: [...this.#filed] });
+      const { state } = this.#env;
+      const { folder, mac } = state.load();
+      saveState(state, {
+        folder: folder ?? this.#folder,
+        mac: mac ?? this.#mac,
+        filed: [...this.#filed],
+        taken: [...this.#taken],
+      });
     } catch {
       this.#report.stateSaved = false;
     }
@@ -210,6 +228,7 @@ class ImportRun {
     });
     this.#step = "scan";
     await this.#scan();
+    this.#takeOver(meetings);
     this.#step = "import";
     for (const [index, header] of meetings.entries()) {
       if (this.#mustStop()) return;
@@ -236,11 +255,32 @@ class ImportRun {
     try {
       text = await this.#env.vault.read(path);
     } catch {
-      if (await this.#env.vault.exists(path)) this.#report.failed.push({ what: path, reason: TEXT.cannotUpdate });
+      const { vault } = this.#env;
+      if ((await vault.exists(path)) || vault.list().includes(path)) {
+        this.#report.unread.push({ what: path, reason: TEXT.cannotReadNote });
+      }
       return;
     }
     const { ids, macs } = readIdentity(text);
     for (const id of ids) this.#notes.set(id, [...(this.#notes.get(id) ?? []), { path, macs }]);
+  }
+
+  #choose(id: string): Choice {
+    const macs = new Set([this.#mac, ...this.#taken]);
+    return chooseNote(id, this.#notes.get(id) ?? [], { folder: this.#folder, macs, filed: this.#filed });
+  }
+
+  /**
+   * Notes in the folder of this computer are its own, whoever made them. Their former computer is
+   * remembered, so that they stay its own when they or the folder setting move. This comes before
+   * the first meeting, or the result would depend on the order of the meetings.
+   */
+  #takeOver(meetings: MeetingHeader[]): void {
+    for (const { id } of meetings) {
+      const inside = (this.#notes.get(id) ?? []).filter((note) => isInside(note.path, this.#folder));
+      if (inside.length !== 1) continue;
+      for (const mac of inside[0]?.macs ?? []) if (mac !== this.#mac) this.#taken.add(mac);
+    }
   }
 
   async #importOne(header: MeetingHeader, source: MeetingSource): Promise<void> {
@@ -250,7 +290,9 @@ class ImportRun {
       this.#report.failed.push(cannotRead);
       return;
     }
-    const choice = chooseNote(id, this.#notes.get(id) ?? [], { folder: this.#folder, mac: this.#mac, filed: this.#filed });
+    const choice = this.#choose(id);
+    // A note that could not be read may be the one of this meeting.
+    if ((choice.action === "create" || choice.action === "leftOut") && this.#report.unread.length > 0) return;
     switch (choice.action) {
       case "copies":
         this.#report.attention.push(...choice.paths.map((what) => ({ what, reason: TEXT.copies })));
@@ -287,11 +329,13 @@ class ImportRun {
       const path = `${folder}/${name}`;
       if (await vault.exists(path)) continue;
       if (this.#mustStop()) return;
+      const text = newNote(meeting, this.#mac, this.#env.timeZone());
       try {
-        await vault.create(path, newNote(meeting, this.#mac, this.#env.timeZone()));
+        await vault.create(path, text);
       } catch {
         // A second failure in a row is not a name taken in between, but a full disk that leaves empty files.
         if (++collisions === 2 || !(await vault.exists(path))) throw new WriteError();
+        if (await this.#mayBeCut(path, meeting.id, text)) throw new WriteError(path);
         continue;
       }
       this.#report.created++;
@@ -301,6 +345,16 @@ class ImportRun {
       return;
     }
     this.#report.failed.push({ what: meeting.title.trim() || "Untitled meeting", reason: TEXT.nameTaken });
+  }
+
+  /** After a failed creation, another try beside a cut note would give two notes with the same id. */
+  async #mayBeCut(path: string, id: string, text: string): Promise<boolean> {
+    try {
+      const found = await this.#env.vault.read(path);
+      return found !== "" && (text.startsWith(found) || readIdentity(found).ids.includes(id));
+    } catch {
+      return true;
+    }
   }
 
   /** The folder as it is written in the vault. null: the import must stop. */
@@ -387,7 +441,7 @@ class ImportRun {
   }
 
   #explain(failure: unknown): string {
-    if (failure instanceof WriteError) return cannotWriteText(this.#folder);
+    if (failure instanceof WriteError) return failure.path === null ? cannotWriteText(this.#folder) : cutNoteText(failure.path);
     if (failure instanceof SourceError && failure.problem !== "closed") return PROBLEM_TEXT[failure.problem];
     this.#env.logError(this.#step, failure instanceof Error ? failure.name : typeof failure);
     return TEXT.unexpected;

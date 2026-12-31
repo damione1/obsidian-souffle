@@ -255,14 +255,11 @@ test("one bad meeting does not stop the others", async () => {
   assert.deepEqual(source.reads, ["a", "c", "d"]);
 });
 
-test("one note that cannot be read or updated does not stop the others", async () => {
+test("one note that cannot be updated does not stop the others", async () => {
   const { vault, device, source } = await setUpFiled("a", "b");
   for (const id of ["a", "b"]) source.change(id, { title: "Renamed" });
   vault.before = (operation, path) => { if (operation === "process" && path === NOTE_A) throw new Error("EACCES"); };
   assert.equal(await device.import(), `${finished(0, 1, 0)}\n1 meeting could not be imported.`);
-  assert.deepEqual(device.details, [`${NOTE_A}: could not update this note.`]);
-  vault.before = (operation, path) => { if (operation === "read" && path === NOTE_A) throw new Error("EACCES"); };
-  assert.match(await device.import(), /1 meeting could not be imported/);
   assert.deepEqual(device.details, [`${NOTE_A}: could not update this note.`]);
   assert.deepEqual(vault.paths(), [NOTE_A, NOTE_B]);
 });
@@ -288,6 +285,64 @@ test("a full disk that leaves empty files does not fill the folder with them", a
   };
   assert.match(await device.import(), /^Could not write in the folder/);
   assert.equal(vault.paths().length, 2);
+});
+
+test("a cut note left by a failed creation is named, and there is no second try", async () => {
+  for (const kept of [10, 30, 120]) {
+    const { vault, device } = setUp("a");
+    const create = vault.create.bind(vault);
+    vault.create = async (path, text) => {
+      await create(path, text.slice(0, kept));
+      throw new Error("ENOSPC");
+    };
+    const text = `The note "${NOTE_A}" may be incomplete. Check it and the free space. If it is cut, delete it. Then import again. The import stopped.`;
+    assert.equal(await device.import(), text);
+    assert.deepEqual(vault.paths(), [NOTE_A], String(kept));
+    vault.create = create;
+    vault.delete(NOTE_A);
+    assert.equal(await device.import(), finished(1, 0, 0));
+  }
+});
+
+test("while a note cannot be read, nothing is created or called deleted, and the others are updated", async () => {
+  const { vault, device, source } = await setUpFiled("a", "b");
+  vault.put("Private/diary.md", "x");
+  source.meetings.push(aMeeting("c"));
+  source.change("b", { title: "Renamed" });
+  const waits = "note could not be read. No new note was created: new meetings wait until it can be read.";
+  vault.before = (operation, path) => { if (operation === "read" && path === NOTE_A) throw new Error("EACCES"); };
+  assert.equal(await device.import(), `${finished(0, 1, 0)}\n1 ${waits}`);
+  assert.deepEqual(device.details, [`${NOTE_A}: could not read this note.`]);
+  device.importer.forgetDeletions();
+  assert.equal(await device.import(), `${finished(0, 0, 1)}\n1 ${waits}`);
+  assert.deepEqual(vault.paths(), [NOTE_A, NOTE_B, "Private/diary.md"]);
+  vault.before = () => undefined;
+  assert.equal(await device.import(), finished(1, 0, 2));
+  assert.equal(vault.paths().length, 4);
+});
+
+test("a note that is gone between the list and the read does not block new notes", async () => {
+  const { vault, device } = setUp("a");
+  vault.put("Private/diary.md", "x");
+  vault.before = (operation, path) => { if (operation === "read" && path === "Private/diary.md") vault.delete(path); };
+  assert.equal(await device.import(), finished(1, 0, 0));
+});
+
+test("a note taken over by a merge, then deleted, does not come back", async () => {
+  const { vault, device } = setUp("a");
+  vault.put(NOTE_A, newNote(aMeeting("a"), "ffffffff", PARIS));
+  assert.equal(await device.import(), finished(0, 0, 1));
+  vault.delete(NOTE_A);
+  assert.match(await device.import(), /1 meeting left out/);
+  assert.deepEqual(vault.paths(), []);
+});
+
+test("the state is saved after each creation, so a crash forgets no deletion", async () => {
+  const { vault, device } = setUp("a", "b", "c");
+  const saved: string[][] = [];
+  vault.before = (operation) => { if (operation === "create") saved.push(device.state.filed); };
+  await device.import();
+  assert.deepEqual(saved, [[], ["a"], ["a", "b"]]);
 });
 
 test("each problem of the source shows its text and writes nothing", async () => {
@@ -367,13 +422,13 @@ test("the proposed folder is the first free name", async () => {
 test("a state that cannot be saved stops the import on the folder choice, and only then", async () => {
   const text = "The plugin could not save its state on this Mac.";
   const { vault, device, source } = setUp("a");
-  device.onSave = () => { throw new Error("full"); };
+  device.full = true;
   assert.equal(await device.import(), text);
   assert.deepEqual(vault.writes, []);
-  device.onSave = () => undefined;
+  device.full = false;
   await device.import();
   source.meetings.push(aMeeting("b"));
-  device.onSave = () => { throw new Error("full"); };
+  device.full = true;
   assert.equal(await device.import(), `${finished(1, 0, 1)}\n${text}`);
   device.shown = [];
   device.importer.forgetDeletions();
@@ -503,12 +558,13 @@ test("words agree in number", async () => {
 });
 
 test("a stored state with the wrong shape is treated as absent", () => {
-  const good = { folder: "Meetings", mac: "4f1c2a9e", filed: ["a"] };
+  const good = { folder: "Meetings", mac: "4f1c2a9e", filed: ["a"], taken: ["aaaaaaaa"] };
   assert.deepEqual(parseState(good), good);
-  const absent = { folder: null, mac: null, filed: [] };
+  const absent = { folder: null, mac: null, filed: [], taken: [] };
   for (const value of [null, undefined, 3, "x", [], {}]) assert.deepEqual(parseState(value), absent);
   assert.deepEqual(parseState({ ...good, folder: ".hidden" }), { ...good, folder: null });
-  assert.deepEqual(parseState({ ...good, mac: "XYZ" }), { ...absent, filed: ["a"] });
+  assert.deepEqual(parseState({ ...good, mac: "XYZ" }), { ...good, folder: null, mac: null });
+  assert.deepEqual(parseState({ ...good, taken: ["a b", 3, "ok"] }), { ...good, taken: ["ok"] });
   assert.deepEqual(parseState({ ...good, filed: "a" }), { ...good, filed: [] });
 });
 

@@ -79,7 +79,7 @@ test("a new Mac that takes the folder of the old one goes on with its notes", as
   assert.deepEqual(vault.paths(), ["Meetings/2026-12-30 Meeting x.md"]);
 });
 
-test("state lost, same folder: no duplicate, notes updated, moved notes left alone, deleted notes back once", async () => {
+test("state lost, same folder: no duplicate, notes updated even when moved, deleted notes back once", async () => {
   const { vault, a } = twoMacs(["kept", "moved", "deleted"], []);
   await a.import();
   vault.move("Meetings/2026-12-30 Meeting moved.md", "Archive/moved.md");
@@ -87,10 +87,43 @@ test("state lost, same folder: no duplicate, notes updated, moved notes left alo
   a.storage = null;
   a.source.change("kept", { title: "Renamed" });
   a.source.change("moved", { title: "Renamed" });
-  assert.equal(await a.import(), `${text(1, 1, 0)}\n1 meeting left alone: another folder of this vault already has it.`);
+  assert.equal(await a.import(), text(1, 2, 0));
   assert.deepEqual(a.suggestions, ["Meetings", "Meetings 2"]);
   assert.deepEqual(vault.paths(), ["Archive/moved.md", "Meetings/2026-12-30 Meeting deleted.md", "Meetings/2026-12-30 Meeting kept.md"]);
-  assert.match(vault.text("Archive/moved.md"), /^# Meeting moved$/m);
+  assert.match(vault.text("Archive/moved.md"), /^# Renamed$/m);
+});
+
+test("notes taken over from an old Mac or a lost state stay updated after a move or a new folder setting", async () => {
+  for (const lost of [false, true]) {
+    const { vault, a, b } = twoMacs(["x", "y"], ["x", "y"], "Meetings");
+    await a.import();
+    if (lost) a.storage = null;
+    const device = lost ? a : b;
+    assert.equal(await device.import(), text(0, 0, 2));
+    vault.move("Meetings/2026-12-30 Meeting x.md", "Archive/x.md");
+    device.source.change("x", { title: "Moved" });
+    assert.equal(await device.import(), text(0, 1, 1));
+    device.storage = JSON.stringify({ ...device.state, folder: "Work" });
+    device.source.change("x", { title: "Again" });
+    device.source.change("y", { title: "Again" });
+    assert.equal(await device.import(), text(0, 2, 0));
+    assert.deepEqual(vault.paths(), ["Archive/x.md", "Meetings/2026-12-30 Meeting y.md"]);
+    assert.match(vault.text("Archive/x.md"), /^# Again$/m);
+  }
+});
+
+test("copied database, other folders: neither Mac ever takes over the notes of the other", async () => {
+  const { vault, a, b } = twoMacs(["x", "y"], ["x", "y"]);
+  a.source.meetings = a.source.meetings.slice(0, 1);
+  await a.import();
+  assert.equal(await b.import(), `${text(1, 0, 0)}\n1 meeting left alone: another folder of this vault already has it.`);
+  a.source.meetings.push(aMeeting("y"));
+  for (const device of [a, b]) for (const id of ["x", "y"]) device.source.change(id, { title: "Renamed" });
+  for (const device of [a, b]) {
+    assert.equal(await device.import(), `${text(0, 1, 0)}\n1 meeting left alone: another folder of this vault already has it.`);
+    assert.deepEqual(device.state.taken, []);
+  }
+  assert.equal(vault.paths().length, 2);
 });
 
 test("a note of this Mac that is not synced yet does not get a second one", async () => {

@@ -48,8 +48,8 @@ test("ids that could not be found again are refused", () => {
 
 test("the note of a meeting: each line of the table", () => {
   const note = (path: string, mac: string): FoundNote => ({ path, macs: [mac] });
-  const choose = (notes: FoundNote[], filed: string[] = []) =>
-    chooseNote(ID, notes, { folder: "Meetings", mac: "aaaaaaaa", filed: new Set(filed) });
+  const choose = (notes: FoundNote[], filed: string[] = [], macs = ["aaaaaaaa"]) =>
+    chooseNote(ID, notes, { folder: "Meetings", macs: new Set(macs), filed: new Set(filed) });
   const inside = note("Meetings/a.md", "bbbbbbbb");
   const mine = note("Archive/b.md", "aaaaaaaa");
   const other = note("Meetings 2/c.md", "bbbbbbbb");
@@ -58,6 +58,7 @@ test("the note of a meeting: each line of the table", () => {
   assert.deepEqual(choose([inside, note("Meetings/x/d.md", "aaaaaaaa"), mine]), { action: "copies", paths: [inside.path, "Meetings/x/d.md"] });
   assert.deepEqual(choose([other, mine]), { action: "merge", path: mine.path });
   assert.deepEqual(choose([mine, note("e.md", "aaaaaaaa"), other]), { action: "copies", paths: [mine.path, "e.md"] });
+  assert.deepEqual(choose([other], [], ["aaaaaaaa", "bbbbbbbb"]), { action: "merge", path: other.path });
   assert.deepEqual(choose([other]), { action: "leftAlone" });
   assert.deepEqual(choose([other], [ID]), { action: "leftAlone" });
   assert.deepEqual(choose([], [ID]), { action: "leftOut" });

@@ -82,6 +82,8 @@ export class Device {
   onProgress: (done: number) => void = () => undefined;
   onWait: () => void = () => undefined;
   onSave: () => void = () => undefined;
+  /** Local storage without free space: like Obsidian, it drops what is saved and says nothing. */
+  full = false;
 
   constructor(vault: VaultPort, meetings: Meeting[], answer: Device["answer"] = "Meetings") {
     this.vault = vault;
@@ -100,7 +102,7 @@ export class Device {
         load: () => this.state,
         save: (state) => {
           this.onSave();
-          this.storage = JSON.stringify(state);
+          if (!this.full) this.storage = JSON.stringify(state);
         },
       },
       ui: {

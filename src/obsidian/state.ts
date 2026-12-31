@@ -20,8 +20,8 @@ export class LocalState implements StatePort {
     return parseState(this.#app.loadLocalStorage(KEY));
   }
 
-  save({ folder, mac, filed }: State): void {
-    this.#app.saveLocalStorage(KEY, { ...(folder !== null && { folder }), ...(mac !== null && { mac }), filed });
+  save({ folder, mac, filed, taken }: State): void {
+    this.#app.saveLocalStorage(KEY, { ...(folder !== null && { folder }), ...(mac !== null && { mac }), filed, taken });
   }
 }
 

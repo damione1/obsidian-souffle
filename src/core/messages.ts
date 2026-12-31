@@ -17,6 +17,7 @@ export interface Report {
   leftAlone: number;
   kept: Detail[];
   attention: Detail[];
+  unread: Detail[];
   failed: Detail[];
   listComplete: boolean;
   stateSaved: boolean;
@@ -33,6 +34,7 @@ export const TEXT = {
   beingEdited: "This note was being edited. Run the import again.",
   cannotRead: "Soufflé could not read this meeting.",
   cannotUpdate: "could not update this note.",
+  cannotReadNote: "could not read this note.",
   nameTaken: "There are already 99 notes with this name.",
 } as const;
 
@@ -56,6 +58,10 @@ export const REFUSAL_TEXT: Record<Refusal, string> = {
 
 export function cannotWriteText(folder: string): string {
   return `Could not write in the folder "${folder}". Check its permissions and the free space. The import stopped.`;
+}
+
+export function cutNoteText(path: string): string {
+  return `The note "${path}" may be incomplete. Check it and the free space. If it is cut, delete it. Then import again. The import stopped.`;
 }
 
 export function damagedText(zone: Zone): string {
@@ -97,6 +103,11 @@ export function reportLines(report: Report): string[] {
       "meetings left alone: another folder of this vault already has them.",
     ),
     ...line(notesIn(report.attention), "note needs your attention.", "notes need your attention."),
+    ...line(
+      report.unread.length,
+      "note could not be read. No new note was created: new meetings wait until it can be read.",
+      "notes could not be read. No new note was created: new meetings wait until they can be read.",
+    ),
     ...line(report.failed.length, "meeting could not be imported.", "meetings could not be imported."),
     ...(report.listComplete ? [] : ["Some meetings could not be listed because too many start at the same time."]),
     ...(report.stateSaved ? [] : [TEXT.stateNotSaved]),
@@ -105,5 +116,5 @@ export function reportLines(report: Report): string[] {
 }
 
 export function reportDetails(report: Report): Detail[] {
-  return [...report.kept, ...report.attention, ...report.failed];
+  return [...report.kept, ...report.attention, ...report.unread, ...report.failed];
 }

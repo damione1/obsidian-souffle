@@ -79,10 +79,12 @@ export interface State {
   folder: string | null;
   mac: string | null;
   filed: string[];
+  /** Ids of other computers, or former ids of this one, whose notes this computer has taken over. */
+  taken: string[];
 }
 
 export interface StatePort {
   load(): State;
-  /** Throws when the state cannot be saved. */
+  /** May fail without a word: use saveState, which checks. */
   save(state: State): void;
 }
