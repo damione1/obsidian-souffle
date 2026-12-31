@@ -29,6 +29,8 @@ function randomMeeting(): Meeting {
   return {
     ...EXAMPLE,
     title: words(),
+    participants: some(words),
+    notes: some(() => pick(["# ", "- ", ""]) + words()).join("\n"),
     summary: some(() => pick(["## ", "- ", ""]) + words()).join(pick(["\n", "\n\n"])),
     decisions: some(words),
     actionItems: some(() => ({ text: words(), owner: pick([null, "Alice"]) })),

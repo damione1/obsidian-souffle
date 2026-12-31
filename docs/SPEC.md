@@ -113,7 +113,14 @@ Title for the file, in this order: NFC normalisation; replace control characters
 
 If the name is taken in the folder, whoever owns that file, add ` (2)`, ` (3)`, up to 99. Compare without case and in NFC, because the Mac file system does. `Vault.create` throws when the file exists: then check `adapter.exists`, and try the next number if it is true. But first read that file. If it holds the id of the meeting, or the start of the note, or cannot be read, it may be a cut note: stop at once and name it (section 6), because a second try would give two notes with one id. The plugin never deletes it. If the creation of the next number fails too, stop as in section 6, "cannot be written": a full disk can leave an empty file at each try. After 99 names, the meeting counts as one that fails. A file that exists is never opened for writing here.
 
-The file is never renamed or moved afterwards, even if the title changes in Soufflé: the person may have links to it or a system of their own. The heading in the note follows the title.
+**When the title changes in Soufflé, the file name follows it**, if all of this is true:
+
+- the title zone still holds what the plugin wrote;
+- the file name is still `YYYY-MM-DD ` and the old title, with or without a number.
+
+Otherwise the person chose the name or the heading, and the file keeps its name. The date in the name does not change, nor does the folder. The number rule above applies to the new name. An existing file is never replaced.
+
+The rename comes before the new heading is written, because the old heading is the proof that the plugin chose the name. If the import stops in between, the next one writes the heading. The rename goes through `FileManager.renameFile`, which updates the links to the note as the person set it in Obsidian, and may ask. It is not done while an editor has unsaved text (5.5). If it fails, the text is still updated and the note is reported: `could not rename this note after its new title.`
 
 ### 3.7 The note
 
@@ -126,6 +133,20 @@ date: 2026-12-30T14:05:00
 <!-- souffle:title f915bcf363839256 -->
 # Weekly sync
 <!-- /souffle:title -->
+
+<!-- souffle:participants 79388b953e2cc3d5 -->
+## Participants
+
+- Alice Martin
+- Bob
+<!-- /souffle:participants -->
+
+<!-- souffle:notes c553f700cbfdba44 -->
+## Notes
+
+Ask about the price.
+- Bring the old plan
+<!-- /souffle:notes -->
 
 <!-- souffle:summary 436afd5cdcac632a -->
 ## Summary
@@ -162,20 +183,20 @@ The fingerprints above are real and can serve as test values. The file ends with
 
 - **Properties are written once, at creation, and never again.** So the person's properties and tags, and a block that is not valid YAML, are safe. The three values need no YAML quoting. `date` is the local start time without offset, in the time zone at creation.
 - Nothing that depends on the time zone, the language or the clock goes in a zone. The same meeting gives the same text on every Mac and every day.
-- The five zones are always written, in this order. An empty section is its two marker lines with nothing between them, not even a blank line. That keeps the place for a summary that arrives later, and shows nothing in reading view.
-- Sources: `title`, `summary`, `structured_summary.decisions`, `structured_summary.action_items`, `transcript`. An empty title becomes `Untitled meeting`. Items that are empty after trimming are dropped. `owner`, when not empty, goes in bold before the text.
+- The seven zones are always written, in this order. An empty section is its two marker lines with nothing between them, not even a blank line. That keeps the place for a summary that arrives later, and shows nothing in reading view.
+- Sources: `title`, `metadata.participants` (names only), `notes`, `summary`, `structured_summary.decisions`, `structured_summary.action_items`, `transcript`. An empty title becomes `Untitled meeting`. Items that are empty after trimming are dropped. `owner`, when not empty, goes in bold before the text.
 - Speakers: the server labels paragraphs `Me: ` (microphone) and `Them: ` (system audio), or nothing. A line that starts with one of the two exact labels gets it in bold. Real names are not known.
 
 ## 4. Text from Soufflé is made harmless
 
-Titles, summaries and transcripts may contain anything, including text that came from a calendar invitation. They must not break the note, forge a marker, load an image from the network, or run code through another plugin that reacts to new notes. Pure function `render(meeting)`:
+Titles, names, notes, summaries and transcripts may contain anything, including text that came from a calendar invitation. They must not break the note, forge a marker, load an image from the network, or run code through another plugin that reacts to new notes. Pure function `render(meeting)`:
 
 **All text**: CRLF, CR, U+2028 and U+2029 become LF; other control characters except tab are removed; U+FFFD becomes `?`; `&` that starts an HTML entity becomes `&amp;`; every `<` becomes `&lt;`. After this no marker, HTML or `<%` can exist in a zone.
 
-**Plain text** (title, decisions, action items, owner, transcript): add `\` before each of `` \ ` * _ [ # ^ % $ ~ = ``. At the start of a line, also before `-`, `+` and `>`, and before the dot or bracket of a list number. Title, items and owner are put on one line. In a transcript, trim each line and allow at most one blank line in a row.
+**Plain text** (title, participants, decisions, action items, owner, transcript): add `\` before each of `` \ ` * _ [ # ^ % $ ~ = ``. At the start of a line, also before `-`, `+` and `>`, and before the dot or bracket of a list number. Title, participants, items and owner are put on one line. In a transcript, trim each line and allow at most one blank line in a row.
 
-**Summary** (Markdown written by a model): keep headings, lists and emphasis.
-- Drop the first line if it is a heading whose text is `Summary`, without regard to case. Stored summaries usually start with it.
+**Summary and notes** (Markdown written by a model or by the person): keep headings, lists and emphasis.
+- Drop the first line if it is a heading whose text is the name of the section, `Summary` or `Notes`, without regard to case. Stored summaries usually start with it.
 - Move the other headings down one level, with a result between 3 and 6.
 - Add `\` before each of `` \ ` [ % $ ^ ~ ``, and before `#` followed by a character that is not a space. This removes links, images, comments, code, maths, tags and block ids. The backslash is in the list because a `\` already in the source would otherwise cancel the one that is added, and make the sign active.
 - Add `\` before the first character of a line made only of `-`, `=` or `*` or `_` and spaces, and of a line that starts with seven `>`.
@@ -317,6 +338,7 @@ Errors that stop the import show a lasting notice. Only the last column says wha
 | Folder or new note cannot be written | `createFolder` or `create` throws, and the file does not exist | `Could not write in the folder "X". Check its permissions and the free space. The import stopped.` | Meetings done before |
 | A note cannot be read in the scan | `read` throws, and the note is still in the vault | in details: `PATH: could not read this note.` and line 6 of the result | Updates only, no new note (5.2) |
 | New note cut | `create` throws, and the file holds the id of the meeting or the start of the note | `The note "PATH" may be incomplete. Check it and the free space. If it is cut, delete it. Then import again. The import stopped.` | Meetings done before, and that file |
+| A note cannot be renamed | `renameFile` throws, or 99 names are taken | in details: `PATH: could not rename this note after its new title.` | Its text, under the old name |
 | One found note cannot be updated | `read` or `process` throws | in details: `PATH: could not update this note.` The import goes on. | The other meetings |
 | Too many notes with one name | 99 names are taken | in details: `TITLE: There are already 99 notes with this name.` The import goes on. | The other meetings |
 | Anything else | an error the plugin does not expect | `Something went wrong. The import stopped. Run it again to continue.` | Meetings done before |
@@ -355,7 +377,7 @@ Ignore notifications and unknown ids. Check the type of each field used and igno
 
 **List.** `list_meetings` with `limit: 200`, the maximum. The order is newest first and there is no cursor. While a page is full, ask again with `to` set to the `started_at` of its last entry, copied as received. `to` is inclusive, so remove duplicates by id. If a full page brings no new id, more than 200 meetings share one millisecond: set `to` to that millisecond, then one millisecond earlier each time a full page brings nothing new, go on, and return `complete: false`. The first step matters when the date has a fraction of a millisecond, which the server rounds: going back at once could hide an older meeting. A date later than `to` in an answer is an invalid answer, so a server that ignores `to` cannot make the loop endless. Then the result adds `Some meetings could not be listed because too many start at the same time.` Never send a date that was not checked: the server answers an invalid `to` with an empty list and no error.
 
-**Read.** `get_meeting` with `include: ["transcript", "summary"]`. Notes, participants, e-mail addresses and the compact transcript are not asked for. The list does not say when a meeting changed, so each meeting is read at each import. In a trial, 1,000 meetings of 200 segments took 5.6 s. If a meeting is being recorded, the server asks the running app to save its text first and waits up to 2 s per read.
+**Read.** `get_meeting` with `include: ["transcript", "summary", "notes", "metadata"]`. The metadata holds the names of the participants, and also their e-mail addresses, which the plugin drops at once. The compact transcript is not asked for. The list does not say when a meeting changed, so each meeting is read at each import. In a trial, 1,000 meetings of 200 segments took 5.6 s. If a meeting is being recorded, the server asks the running app to save its text first and waits up to 2 s per read.
 
 **Output.** Decode with a streaming UTF-8 decoder (`setEncoding("utf8")`), because characters are split between pieces. Keep pieces in an array and join them at the line break. One answer can be very large: 16.8 MB in 257 pieces in a trial. Above 256 MB for one line, stop as an invalid answer. Read stderr, keep its last 4 KB in memory for the checks of section 6.
 
@@ -365,7 +387,7 @@ Ignore notifications and unknown ids. Check the type of each field used and igno
 
 ## 8. Privacy
 
-- Read: title, times, summary, decisions, action items and transcript of meetings. All Markdown notes of the vault are read to find meeting ids, and nothing else is kept from them.
+- Read: title, times, participants, notes, summary, decisions, action items and transcript of meetings. E-mail addresses of participants come in the same answer and are dropped: they are never written. All Markdown notes of the vault are read to find meeting ids, and nothing else is kept from them.
 - **Dictations are never asked for.** The only tools called are `list_meetings` and `get_meeting`.
 - Written: notes in the vault, and the state of section 3.2 on this Mac. `souffle_mac` is random.
 - No network request, no telemetry, no account.
@@ -411,7 +433,7 @@ README, in simple English: what it does; requirements (macOS, Obsidian 1.13, Sou
 
 ## 10. Architecture
 
-Rule: nothing in `src/core` or `src/source` imports `obsidian`. The core works on two interfaces, `MeetingSource` and `VaultPort` (list, read, process, create, create folder, exists, editor text of a path), plus a clock and a time zone given as arguments.
+Rule: nothing in `src/core` or `src/source` imports `obsidian`. The core works on two interfaces, `MeetingSource` and `VaultPort` (list, read, process, create, rename, create folder, exists, editor text of a path), plus a clock and a time zone given as arguments.
 
 ```text
 manifest.json  versions.json  package.json  package-lock.json  .npmrc  tsconfig.json
@@ -490,7 +512,7 @@ Use `{}` and `[]` for the profile and the sessions, dates like `2026-12-30T13:05
 
 - M1. Run `npm ci` and `npm run build`. Create a new vault. Copy `main.js` and `manifest.json` to `.obsidian/plugins/souffle/`. Turn on community plugins and Souffle.
 - M2. Run "Import meetings". The dialog shows `Meetings`. Cancel: no folder appears. Run again and accept. Compare one note with its meeting in Soufflé. The markers are invisible in reading view. Escaped signs look normal, a `#word` in a transcript is not a tag, `%%` is not a comment.
-- M3. Add a tag, a paragraph between two sections, tick an action item, correct a word of the transcript. Rename the meeting in Soufflé. Import. The heading changes and everything else stays.
+- M3. Add a tag, a paragraph between two sections, tick an action item, correct a word of the transcript. Rename the meeting in Soufflé, add a participant and a note there. Import. The heading, the file name, the participants and the notes change, and everything else stays. A link to the note from another note still works.
 - M4. Import again: the result says 0 new and 0 updated, and the modification times do not change.
 - M5. Rename another meeting in Soufflé. Open its note, type without a pause and start the import from the command palette while typing. No typed letter is missing. Either the note is updated or it is reported. If it is reported, its file was not written by the import.
 - M6. Delete a note, import: it stays out. Use "Deleted notes", import: it returns.
@@ -512,7 +534,7 @@ Use `{}` and `[]` for the profile and the sessions, dates like `2026-12-30T13:05
 | A6 | A zone with an edit or an addition is never changed; other zones are updated; the kept section is reported when the source has changed, and not when it has not | merge, import, M3 |
 | A7 | A tick survives an update; a ticked item that has gone from the source keeps the zone as it is | merge |
 | A8 | Damaged, missing, doubled, nested or reordered markers never cause a loss; removed sections stay removed; damage is reported | merge, merge.random |
-| A9 | A renamed or moved note is updated in place; a new folder setting moves nothing | import, devices |
+| A9 | A note renamed or moved by the person is updated in place and keeps its name; a name given by the plugin follows the title (3.6) and never replaces a file; a new folder setting moves nothing | import, devices |
 | A10 | A deleted note does not come back until the person asks | import, M6 |
 | A11 | Two notes with one id in the folder: neither is written, both are named. A copy outside the folder is ignored | import |
 | A12 | An existing file at the target path is unchanged and the new note gets a number | import, disk |
@@ -540,5 +562,5 @@ Use `{}` and `[]` for the profile and the sessions, dates like `2026-12-30T13:05
 ## 13. Open questions
 
 1. **Name.** Decided: `Souffle`, id `souffle`. It says which app the plugin needs, and leaves room for more than meetings. The id cannot change after publication.
-2. **Open questions and notes of a meeting.** Soufflé also holds the open questions found by the summary and the notes typed during the meeting. Recommended: add both as zones before publication, since zones added later need a rule for notes that already exist. Chosen for now: not included, as the request lists five sections.
+2. **Open questions of a meeting.** Soufflé also holds the open questions found by the summary. Not included for now. To decide before publication, since zones added later need a rule for notes that already exist. Participants and notes were added after the first trial. The compact transcript was left out on purpose.
 3. **Newer version of an edited section.** Recommended and chosen: report it, do not copy it into the note. To review after real use.

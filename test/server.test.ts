@@ -65,7 +65,8 @@ const EXAMPLE_ROW: Row = {
   startedAt: "2026-12-30T13:05:00+00:00",
   summary: EXAMPLE.summary,
   structured: { decisions: EXAMPLE.decisions, action_items: EXAMPLE.actionItems, open_questions: ["When?"] },
-  notes: "private notes of the meeting",
+  notes: EXAMPLE.notes,
+  participants: EXAMPLE.participants.map((name) => ({ name, email: "private@example.com", is_organizer: false })),
   segments: [{ text: "Shall we fix the date?", speaker: "me" }, { text: "Yes, 12 January works.", speaker: "them" }],
 };
 
@@ -80,13 +81,15 @@ test("an import from the real server gives the note of the specification, then u
     const first = await device.import();
     assert.equal(first, "Import finished. 1 new, 0 updated, 0 unchanged.", first);
     assert.deepEqual(vault.list(), ["Meetings/2026-12-30 Weekly sync.md"]);
-    const note = () => readFileSync(join(root, "Meetings/2026-12-30 Weekly sync.md"), "utf8");
+    const note = () => readFileSync(join(root, vault.list()[0] ?? ""), "utf8");
     assert.equal(note(), EXAMPLE_NOTE.replace("4f1c2a9e", device.state.mac ?? ""));
 
     assert.equal(await device.import(), "Import finished. 0 new, 0 updated, 1 unchanged.");
     changeDatabase(path, "UPDATE meetings SET title = 'Renamed'");
     assert.equal(await device.import(), "Import finished. 0 new, 1 updated, 0 unchanged.");
     assert.equal(note(), EXAMPLE_NOTE.replace("4f1c2a9e", device.state.mac ?? "").replace("# Weekly sync", "# Renamed").replace(/(souffle:title )\w+/, (_, name: string) => name + (/souffle:title (\w+)/.exec(note())?.[1] ?? "")));
+    assert.deepEqual(vault.list(), ["Meetings/2026-12-30 Renamed.md"]);
+    assert.ok(!note().includes("private@example.com"));
     assert.equal(children.length, 3);
   });
 });

@@ -39,6 +39,10 @@ export class ObsidianVault implements VaultPort {
     await this.#app.vault.create(path, text);
   }
 
+  async rename(path: string, newPath: string): Promise<void> {
+    await this.#app.fileManager.renameFile(this.#file(path), newPath);
+  }
+
   async createFolder(path: string): Promise<void> {
     await this.#app.vault.createFolder(path);
   }

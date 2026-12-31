@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { merge, type Outcome } from "../src/core/merge.ts";
+import { merge, writtenTitle, type Outcome } from "../src/core/merge.ts";
 import type { Meeting } from "../src/core/ports.ts";
 import { newNote } from "../src/core/render.ts";
 import { ZONES, type Zone } from "../src/core/zones.ts";
@@ -9,6 +9,8 @@ import { EXAMPLE, EXAMPLE_NOTE } from "./example.ts";
 const CHANGED: Meeting = {
   ...EXAMPLE,
   title: "New title",
+  participants: ["Carol"],
+  notes: "New notes",
   summary: "New summary",
   decisions: ["New decision"],
   actionItems: [{ text: "Book the room", owner: null }, { text: "New action", owner: null }],
@@ -36,6 +38,15 @@ test("row 5: unedited sections are all updated, and give the note of the new mee
   assert.deepEqual(outcomes(EXAMPLE_NOTE, CHANGED), all("updated"));
 });
 
+test("the title the plugin wrote is read back as it was, and not when the person changed it", () => {
+  for (const title of ["Weekly sync", "a * b_c [d] #1 \\ $x", "R&D <b> &lt; &#60; &amp; 3 < 4", "1. Plan", "- x", "Caf\u{E9} \u{1F600}"]) {
+    assert.equal(writtenTitle(newNote({ ...EXAMPLE, title }, "4f1c2a9e", "Europe/Paris")), title);
+  }
+  assert.equal(writtenTitle(EXAMPLE_NOTE.replace("# Weekly sync", "# My title")), null);
+  assert.equal(writtenTitle(EXAMPLE_NOTE.replace("<!-- /souffle:title -->", "")), null);
+  assert.equal(writtenTitle("nothing"), null);
+});
+
 test("text outside the sections and the properties stay identical byte for byte", () => {
   const mine = (n: number) => `\n  my  text ${n}\t \n\n\n<!-- my comment -->\u{A0}e\u{301}\n`;
   let n = 0;
@@ -51,6 +62,8 @@ test("text outside the sections and the properties stay identical byte for byte"
 test("row 7: an edit or an addition keeps its section, and the others are updated", () => {
   const edits: [Zone, string, string][] = [
     ["title", "# Weekly sync", "# Weekly sync with Bob"],
+    ["participants", "- Bob", "- Bob, my friend"],
+    ["notes", "- Bring the old plan", "- Bring the old plan and a pen"],
     ["summary", "- Release plan", "- Release plan\n\nMy own line"],
     ["decisions", "- Open the beta on 12 January", "* Open the beta on 12 January"],
     ["actions", "- [ ] Book the room", "- [ ] Book the room \u{1F4C5} 2027-01-05"],
@@ -75,7 +88,7 @@ test("row 6: when both sides say the same, only the fingerprint changes", () => 
 });
 
 test("row 3: a section emptied in Soufflé keeps its text", () => {
-  const emptied: Meeting = { ...EXAMPLE, summary: "", decisions: [], actionItems: [], transcript: "" };
+  const emptied: Meeting = { ...EXAMPLE, participants: [], notes: "", summary: "", decisions: [], actionItems: [], transcript: "" };
   assert.equal(merge(EXAMPLE_NOTE, emptied).text, EXAMPLE_NOTE);
   assert.deepEqual(outcomes(EXAMPLE_NOTE, emptied), all("unchanged"));
 });
@@ -101,7 +114,7 @@ test("sections in another order are updated in place", () => {
   const blocks = EXAMPLE_NOTE.match(/<!-- souffle:[\s\S]*?<!-- \/souffle:.*-->\n/g) ?? [];
   const newBlocks = NEW_NOTE.match(/<!-- souffle:[\s\S]*?<!-- \/souffle:.*-->\n/g) ?? [];
   const head = EXAMPLE_NOTE.slice(0, EXAMPLE_NOTE.indexOf("<!--"));
-  assert.equal(blocks.length, 5);
+  assert.equal(blocks.length, 7);
   assert.equal(merge(head + blocks.reverse().join("mine\n"), CHANGED).text, head + newBlocks.reverse().join("mine\n"));
 });
 

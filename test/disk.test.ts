@@ -21,20 +21,28 @@ test("bytes outside the sections are identical after an update", async () => {
     await device.import();
     const path = join(root, "Meetings/2026-12-30 R\u{E9}union.md");
     const between = Buffer.from("\r\n\tmy text  \r\n\n\u{A0}e\u{301} \u{1F600}\n", "utf8");
-    const [head, tail] = readFileSync(path, "utf8").split("\n\n<!-- souffle:summary");
+    const [head, tail] = readFileSync(path, "utf8").split("\n\n<!-- souffle:participants");
     const start = Buffer.from("\u{FEFF}---\ntags: [broken\n", "utf8");
-    const rest = Buffer.from(`\n\n<!-- souffle:summary${tail}`, "utf8");
+    const rest = Buffer.from(`\n\n<!-- souffle:participants${tail}`, "utf8");
     const body = Buffer.from((head ?? "").replace("---\n", ""), "utf8");
     writeFileSync(path, Buffer.concat([start, body, Buffer.from("\n"), between, rest, between]));
 
-    device.source.change("a", { title: "Renamed", transcript: "Changed" });
+    device.source.change("a", { transcript: "Changed" });
     assert.equal(await device.import(), "Import finished. 0 new, 1 updated, 1 unchanged.");
     const after = readFileSync(path);
     assert.ok(after.subarray(0, start.length).equals(start));
     assert.ok(after.subarray(-between.length).equals(between));
-    assert.ok(after.includes(Buffer.concat([Buffer.from("<!-- /souffle:title -->\n"), between, Buffer.from("\n\n<!-- souffle:summary")])));
-    assert.match(after.toString("utf8"), /^# Renamed$/m);
+    assert.ok(after.includes(Buffer.concat([Buffer.from("<!-- /souffle:title -->\n"), between, Buffer.from("\n\n<!-- souffle:participants")])));
     assert.match(after.toString("utf8"), /^Changed$/m);
+  });
+});
+
+test("on disk, the file follows the title", async () => {
+  await onDisk(async (_, device, vault) => {
+    await device.import();
+    device.source.change("a", { title: "Bilan" });
+    assert.equal(await device.import(), "Import finished. 0 new, 1 updated, 1 unchanged.");
+    assert.deepEqual(vault.list(), ["Meetings/2026-12-30 Bilan.md", "Meetings/2026-12-30 Meeting b.md"]);
   });
 });
 

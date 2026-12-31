@@ -1,6 +1,6 @@
-import { fileNames, isInside } from "./filename.ts";
+import { fileNames, isInside, newNames, pathKey } from "./filename.ts";
 import { chooseNote, isValidId, readIdentity, type Choice, type FoundNote } from "./identity.ts";
-import { merge, type MergeResult } from "./merge.ts";
+import { merge, writtenTitle, type MergeResult } from "./merge.ts";
 import {
   cannotWriteText,
   cutNoteText,
@@ -377,8 +377,9 @@ class ImportRun {
     return folder;
   }
 
-  async #mergeInto(path: string, meeting: Meeting): Promise<void> {
+  async #mergeInto(found: string, meeting: Meeting): Promise<void> {
     const { vault } = this.#env;
+    let path = found;
     let result: MergeResult;
     let written = false;
     try {
@@ -392,13 +393,16 @@ class ImportRun {
         }
         if (retry > 0) await this.#env.wait(EDITOR_WAIT);
         if (this.#mustStop()) return;
-        busy = false;
+        busy = this.#isBeingEdited(path, await vault.read(path));
+        if (busy) continue;
+        path = await this.#followTitle(path, meeting);
+        if (this.#mustStop()) return;
         await vault.process(path, (current) => {
           written = false;
           if (this.#stopRequested) return null;
           result = merge(current, meeting);
           if (result.text === current) return null;
-          busy = vault.editorTexts(path).some((shown) => !isSameText(shown, current));
+          busy = this.#isBeingEdited(path, current);
           if (busy) return null;
           written = true;
           return result.text;
@@ -410,6 +414,39 @@ class ImportRun {
     }
     if (!written && this.#mustStop()) return;
     this.#count(path, result, written);
+  }
+
+  #isBeingEdited(path: string, text: string): boolean {
+    return this.#env.vault.editorTexts(path).some((shown) => !isSameText(shown, text));
+  }
+
+  /**
+   * Renames the file after the new title, and returns its path. This comes before the heading is
+   * written: the old heading is what proves that the plugin chose the file name.
+   */
+  async #followTitle(path: string, meeting: Meeting): Promise<string> {
+    const { vault } = this.#env;
+    const text = await vault.read(path);
+    const oldTitle = writtenTitle(text);
+    if (oldTitle === null || merge(text, meeting).outcomes?.title !== "updated") return path;
+    const start = path.lastIndexOf("/") + 1;
+    let tried = false;
+    for (const name of newNames(path.slice(start), oldTitle, meeting.title)) {
+      tried = true;
+      const newPath = path.slice(0, start) + name;
+      if (pathKey(newPath) !== pathKey(path) && (await vault.exists(newPath))) continue;
+      if (this.#mustStop()) return path;
+      try {
+        await vault.rename(path, newPath);
+        return newPath;
+      } catch {
+        // The links of other notes are updated after the file has its new name, and that may fail too.
+        if (vault.list().includes(newPath) && !vault.list().includes(path)) return newPath;
+        break;
+      }
+    }
+    if (tried) this.#report.attention.push({ what: path, reason: TEXT.cannotRename });
+    return path;
   }
 
   #count(path: string, result: MergeResult, written: boolean): void {

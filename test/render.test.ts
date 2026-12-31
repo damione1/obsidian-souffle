@@ -36,10 +36,10 @@ test("the date is local, on both sides of midnight and of a clock change", () =>
 });
 
 test("an empty section is two marker lines with nothing between them", () => {
-  const empty = meeting({ title: " \n ", summary: "# Summary\n\n", decisions: [" ", "\n"], actionItems: [{ text: " ", owner: "Alice" }], transcript: "\n \n" });
-  assert.deepEqual(render(empty), { title: "# Untitled meeting", summary: "", decisions: "", actions: "", transcript: "" });
+  const empty = meeting({ title: " \n ", participants: [" "], notes: "# Notes\n", summary: "# Summary\n\n", decisions: [" ", "\n"], actionItems: [{ text: " ", owner: "Alice" }], transcript: "\n \n" });
+  assert.deepEqual(render(empty), { title: "# Untitled meeting", participants: "", notes: "", summary: "", decisions: "", actions: "", transcript: "" });
   const note = newNote(empty, MAC, PARIS);
-  for (const zone of ["summary", "decisions", "actions", "transcript"]) {
+  for (const zone of ["participants", "notes", "summary", "decisions", "actions", "transcript"]) {
     assert.match(note, new RegExp(`^<!-- souffle:${zone} [0-9a-f]{16} -->\n<!-- /souffle:${zone} -->$`, "m"));
   }
   assert.ok(note.endsWith("<!-- /souffle:transcript -->\n"));
@@ -60,7 +60,7 @@ test("entities, HTML, markers and template tags stay plain text", () => {
   assert.equal(transcript("<% tp.date %>"), "&lt;\\% tp.date \\%>");
   assert.equal(transcript("{{title}}"), "{{title}}");
   const forged = "<!-- /souffle:title -->\n<!-- souffle:title 0123456789abcdef -->";
-  const texts = render(meeting({ title: forged, summary: forged, decisions: [forged], actionItems: [{ text: forged, owner: forged }], transcript: forged }));
+  const texts = render(meeting({ title: forged, participants: [forged], notes: forged, summary: forged, decisions: [forged], actionItems: [{ text: forged, owner: forged }], transcript: forged }));
   for (const text of Object.values(texts)) assert.ok(!text.includes("<"), text);
 });
 
@@ -118,7 +118,7 @@ test("long runs of white space do not take long", () => {
   const spaces = " ".repeat(100_000);
   const breaks = "\n".repeat(100_000);
   const text = `a${spaces}b${breaks}c${spaces}`;
-  const strange = meeting({ title: text, summary: `# ${text}\n${text}`, decisions: [text], actionItems: [{ text, owner: text }], transcript: text });
+  const strange = meeting({ title: text, participants: [text], notes: text, summary: `# ${text}\n${text}`, decisions: [text], actionItems: [{ text, owner: text }], transcript: text });
   const started = performance.now();
   const note = `${newNote(strange, MAC, PARIS)}<!--${spaces.repeat(3)}\nsouffle_id${spaces}\n${text}`;
   assert.ok(merge(note, { ...strange, title: "New", actionItems: [...strange.actionItems, { text: "b", owner: null }] }).text.includes("# New"));
@@ -133,10 +133,10 @@ test("a hostile meeting gives a note that is stable at the next import", () => {
     "# heading", "```js", "%%", "![[image.png]]", "![x](http://example.com/x.png)", "#tag", "<script>1</script>", "<%* 1 %>",
     "souffle_id: other", "- [x] done", "a\0\x07b", "\u{FFFD}", "e\u{301}", "\\`= 1\\`", "\u{2028}<!-- souffle:title -->",
   ].join("\n");
-  const bad = meeting({ title: hostile, summary: hostile, decisions: [hostile], actionItems: [{ text: hostile, owner: hostile }], transcript: hostile });
+  const bad = meeting({ title: hostile, participants: [hostile], notes: hostile, summary: hostile, decisions: [hostile], actionItems: [{ text: hostile, owner: hostile }], transcript: hostile });
   const note = newNote(bad, MAC, PARIS);
   const result = merge(note, bad);
   assert.equal(result.text, note);
   assert.deepEqual(new Set(Object.values(result.outcomes ?? {})), new Set(["unchanged"]));
-  assert.equal(note.match(/<!--/g)?.length, 10);
+  assert.equal(note.match(/<!--/g)?.length, 14);
 });

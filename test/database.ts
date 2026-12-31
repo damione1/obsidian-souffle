@@ -32,6 +32,7 @@ export interface Row {
   summary?: string;
   structured?: Pick<Meeting, "decisions"> & { action_items: { text: string; owner: string | null }[]; open_questions: string[] };
   notes?: string;
+  participants?: { name: string; email: string | null; is_organizer: boolean }[];
   segments?: { text: string; speaker: "me" | "them" | null }[];
 }
 
@@ -40,13 +41,13 @@ export function createDatabase(path: string, rows: Row[], version = 25): void {
   database.exec(SCHEMA);
   database.prepare("INSERT INTO schema_version VALUES (?)").run(version);
   const meeting = database.prepare(`INSERT INTO meetings
-    (id, title, started_at, ended_at, duration_seconds, transcription_profile, recording_sessions, summary, structured_summary, notes)
-    VALUES (?, ?, ?, ?, 60, '{}', '[]', ?, ?, ?)`);
+    (id, title, started_at, ended_at, duration_seconds, transcription_profile, recording_sessions, summary, structured_summary, notes, participants)
+    VALUES (?, ?, ?, ?, 60, '{}', '[]', ?, ?, ?, ?)`);
   const segment = database.prepare("INSERT INTO segments (meeting_id, text, start_time, end_time, sort_order, speaker) VALUES (?, ?, ?, ?, ?, ?)");
   database.exec("BEGIN");
   for (const row of rows) {
     const structured = row.structured ? JSON.stringify(row.structured) : null;
-    meeting.run(row.id, row.title, row.startedAt, row.ongoing ? null : row.startedAt, row.summary ?? null, structured, row.notes ?? null);
+    meeting.run(row.id, row.title, row.startedAt, row.ongoing ? null : row.startedAt, row.summary ?? null, structured, row.notes ?? null, row.participants ? JSON.stringify(row.participants) : null);
     for (const [index, { text, speaker }] of (row.segments ?? []).entries()) {
       segment.run(row.id, text, index * 10, index * 10 + 5, index, speaker);
     }

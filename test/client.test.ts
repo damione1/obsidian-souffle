@@ -54,7 +54,7 @@ test("the conversation follows the protocol and calls only the two tools", async
       ["notifications/initialized", undefined, undefined],
       ["tools/list", undefined, undefined],
       ["tools/call", "list_meetings", { limit: 200 }],
-      ["tools/call", "get_meeting", { id: "a", include: ["transcript", "summary"] }],
+      ["tools/call", "get_meeting", { id: "a", include: ["transcript", "summary", "notes", "metadata"] }],
     ]);
   });
 });
@@ -161,7 +161,7 @@ test("dates the server could not read are never sent, and a server that ignores 
 test("one meeting that cannot be read does not end the conversation", async () => {
   const wrong: Record<string, unknown>[] = [
     { title: null }, { started_at: "yesterday" }, { is_ongoing: "no" }, { transcript: 3 }, { summary: [] },
-    { structured_summary: [] }, { structured_summary: { decisions: "x" } }, { structured_summary: { action_items: [{ text: 1 }] } },
+    { structured_summary: [] }, { notes: 3 }, { metadata: [] }, { metadata: { participants: "x" } }, { metadata: { participants: [{ name: 1 }] } }, { structured_summary: { decisions: "x" } }, { structured_summary: { action_items: [{ text: 1 }] } },
   ];
   const meetings = [...wrong.map((change, n) => rawMeeting(`w${n}`, DAY, change)), rawMeeting("ok", DAY), rawMeeting("refused", DAY)];
   await withFakeSource({ toolErrors: { refused: "Query failed: x" }, meetings }, async ({ source }) => {
@@ -179,14 +179,16 @@ async function listSafely(source: FakeSource["source"]): Promise<void> {
   await source.list().catch(() => undefined);
 }
 
-test("missing sections are empty, and decisions, items and owners are read", async () => {
+test("missing sections are empty, and names, notes, decisions, items and owners are read", async () => {
   const structured = { decisions: ["d"], action_items: [{ text: "a", owner: "Alice" }, { text: "b", owner: null }, { text: "c" }], open_questions: ["q"] };
-  const meetings = [rawMeeting("none", DAY, { transcript: undefined }), rawMeeting("full", DAY, { summary: "s", structured_summary: structured })];
+  const meetings = [rawMeeting("none", DAY, { transcript: undefined }), rawMeeting("full", DAY, { summary: "s", structured_summary: structured, notes: "n", metadata: { participants: [{ name: "Alice", email: "a@example.com" }] } })];
   await withFakeSource({ meetings }, async ({ source }) => {
     await source.list();
     const none = await source.read("none");
     assert.deepEqual([none?.summary, none?.decisions, none?.actionItems, none?.transcript], ["", [], [], ""]);
     const full = await source.read("full");
+    assert.deepEqual([none?.participants, none?.notes, full?.participants, full?.notes], [[], "", ["Alice"], "n"]);
+    assert.ok(!JSON.stringify(full).includes("a@example.com"));
     assert.deepEqual(full?.decisions, ["d"]);
     assert.deepEqual(full?.actionItems, [{ text: "a", owner: "Alice" }, { text: "b", owner: null }, { text: "c", owner: null }]);
     await source.close();

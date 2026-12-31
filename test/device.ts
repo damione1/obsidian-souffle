@@ -11,6 +11,8 @@ export function aMeeting(id: string, change: Partial<Meeting> = {}): Meeting {
     title: `Meeting ${id}`,
     startedAt: Date.parse("2026-12-30T13:05:00Z"),
     ongoing: false,
+    participants: ["Alice"],
+    notes: "Typed note",
     summary: "Short summary",
     decisions: ["Decide"],
     actionItems: [{ text: "Act", owner: "Alice" }],

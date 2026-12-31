@@ -15,6 +15,10 @@ export interface Meeting {
   /** Start time in milliseconds since the epoch. */
   startedAt: number;
   ongoing: boolean;
+  /** Names only. */
+  participants: string[];
+  /** What the person typed in Soufflé. */
+  notes: string;
   summary: string;
   decisions: string[];
   actionItems: ActionItem[];
@@ -66,6 +70,8 @@ export interface VaultPort {
   process(path: string, change: (text: string) => string | null): Promise<void>;
   /** Throws when a file exists at this path. */
   create(path: string, text: string): Promise<void>;
+  /** Throws when another file exists at the new path. Links to the note may be updated. */
+  rename(path: string, newPath: string): Promise<void>;
   createFolder(path: string): Promise<void>;
   /** Compares without case. */
   exists(path: string): Promise<boolean>;

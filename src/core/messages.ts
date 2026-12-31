@@ -34,6 +34,7 @@ export const TEXT = {
   beingEdited: "This note was being edited. Run the import again.",
   cannotRead: "Soufflé could not read this meeting.",
   cannotUpdate: "could not update this note.",
+  cannotRename: "could not rename this note after its new title.",
   cannotReadNote: "could not read this note.",
   nameTaken: "There are already 99 notes with this name.",
 } as const;

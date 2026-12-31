@@ -6,6 +6,8 @@ export const EXAMPLE: Meeting = {
   title: "Weekly sync",
   startedAt: Date.parse("2026-12-30T13:05:00Z"),
   ongoing: false,
+  participants: ["Alice Martin", "Bob"],
+  notes: "Ask about the price.\n- Bring the old plan",
   summary: "## Summary\n\n- The beta opens on 12 January.\n\n## Topics\n- Release plan",
   decisions: ["Open the beta on 12 January"],
   actionItems: [

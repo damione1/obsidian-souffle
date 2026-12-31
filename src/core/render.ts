@@ -1,6 +1,8 @@
 import type { ActionItem, Meeting } from "./ports.ts";
 import { closingMarker, fingerprint, openingMarker, trimLineEnds, ZONES, type ZoneTexts } from "./zones.ts";
 
+export const UNTITLED = "Untitled meeting";
+
 const ENTITY = /&(?=#\d+;|#x[0-9a-f]+;|[a-z][a-z0-9]*;)/gi;
 
 /** After this step, no HTML, marker or template tag can exist in the text. */
@@ -25,18 +27,28 @@ function oneLine(text: string): string {
   return escapePlain(lines.filter((line) => line !== "").join(" "));
 }
 
-function renderSummary(source: string): string {
+/** The text of a title that oneLine made harmless. */
+export function plainTitle(heading: string): string {
+  return heading
+    .replace(/^# /, "")
+    .replace(/\\(.)/gu, "$1")
+    .replace(/&lt;|&amp;(?=#\d+;|#x[0-9a-f]+;|[a-z][a-z0-9]*;)/gi, (entity) => (entity === "&lt;" ? "<" : "&"));
+}
+
+const HEADING = /^ {0,3}(#{1,6})(?:[ \t]+(.*))?$/;
+
+/** Markdown that keeps its headings, lists and emphasis. A first heading that says `name` again is dropped. */
+function renderMarkdown(source: string, name: string): string {
   const all = trimLineEnds(clean(source)).split("\n");
   const isText = (line: string) => line !== "";
   const lines = all.slice(Math.max(0, all.findIndex(isText)), all.findLastIndex(isText) + 1);
-  const heading = /^ {0,3}(#{1,6})(?:[ \t]+(.*))?$/;
-  const first = heading.exec(lines[0] ?? "");
-  if (first && /^summary(?:[ \t]+#+)?$/i.test((first[2] ?? "").trim())) lines.shift();
+  const first = HEADING.exec(lines[0] ?? "");
+  if (first && (first[2] ?? "").replace(/[ \t]+#+$/, "").trim().toLowerCase() === name) lines.shift();
 
   const escapeInline = (text: string) => text.replace(/[\\`[%$^~]|#(?=\S)/g, "\\$&");
   return lines
     .map((line) => {
-      const [, signs, text] = heading.exec(line) ?? [];
+      const [, signs, text] = HEADING.exec(line) ?? [];
       if (signs !== undefined) {
         const level = Math.min(6, Math.max(3, signs.length + 1));
         return `${"#".repeat(level)} ${escapeInline(text ?? "")}`.trimEnd();
@@ -49,8 +61,8 @@ function renderSummary(source: string): string {
     .replace(/^\n+/, "");
 }
 
-function renderDecisions(decisions: string[]): string {
-  return decisions
+function renderList(items: string[]): string {
+  return items
     .map(oneLine)
     .filter((text) => text !== "")
     .map((text) => `- ${text}`)
@@ -78,9 +90,11 @@ function renderTranscript(source: string): string {
 export function render(meeting: Meeting): ZoneTexts {
   const section = (heading: string, body: string) => (body === "" ? "" : `## ${heading}\n\n${body}`);
   return {
-    title: `# ${oneLine(meeting.title) || "Untitled meeting"}`,
-    summary: section("Summary", renderSummary(meeting.summary)),
-    decisions: section("Decisions", renderDecisions(meeting.decisions)),
+    title: `# ${oneLine(meeting.title) || UNTITLED}`,
+    participants: section("Participants", renderList(meeting.participants)),
+    notes: section("Notes", renderMarkdown(meeting.notes, "notes")),
+    summary: section("Summary", renderMarkdown(meeting.summary, "summary")),
+    decisions: section("Decisions", renderList(meeting.decisions)),
     actions: section("Action items", renderActions(meeting.actionItems)),
     transcript: section("Transcript", renderTranscript(meeting.transcript)),
   };

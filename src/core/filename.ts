@@ -1,5 +1,5 @@
 import type { Meeting } from "./ports.ts";
-import { localDateTime } from "./render.ts";
+import { localDateTime, UNTITLED } from "./render.ts";
 
 const MAX_TITLE_BYTES = 180;
 const FORBIDDEN = /[*"\\/<>:|?#^[\]]|\p{Cc}/u;
@@ -44,7 +44,22 @@ function titleForFile(title: string): string {
 
 /** The names to try, in order, without folder. */
 export function* fileNames(meeting: Meeting, timeZone: string): Generator<string> {
-  const base = `${localDateTime(meeting.startedAt, timeZone).slice(0, 10)} ${titleForFile(meeting.title)}`;
+  yield* numbered(`${localDateTime(meeting.startedAt, timeZone).slice(0, 10)} ${titleForFile(meeting.title)}`);
+}
+
+/**
+ * The names to try when the title changes, with the date the file has already. Empty when the file
+ * name does not have to change, or is not the one the old title gave: then the person chose it.
+ */
+export function newNames(name: string, oldTitle: string, title: string): Generator<string> | [] {
+  const [, date = "", rest = ""] = /^(\d{4}-\d\d-\d\d) (.+)\.md$/su.exec(name.normalize("NFC")) ?? [];
+  const next = titleForFile(title);
+  const given = oldTitle === UNTITLED ? [titleForFile(oldTitle), titleForFile("")] : [titleForFile(oldTitle)];
+  const old = given.find((text) => rest === text || (rest.startsWith(text) && /^ \(\d\d?\)$/.test(rest.slice(text.length))));
+  return old === undefined || old === next ? [] : numbered(`${date} ${next}`);
+}
+
+function* numbered(base: string): Generator<string> {
   yield `${base}.md`;
   for (let number = 2; number <= 99; number++) yield `${base} (${number}).md`;
 }

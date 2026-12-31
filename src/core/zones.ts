@@ -1,11 +1,13 @@
 import { createHash } from "node:crypto";
 
-export const ZONES = ["title", "summary", "decisions", "actions", "transcript"] as const;
+export const ZONES = ["title", "participants", "notes", "summary", "decisions", "actions", "transcript"] as const;
 export type Zone = (typeof ZONES)[number];
 export type ZoneTexts = Record<Zone, string>;
 
 export const ZONE_LABELS: ZoneTexts = {
   title: "Title",
+  participants: "Participants",
+  notes: "Notes",
   summary: "Summary",
   decisions: "Decisions",
   actions: "Action items",

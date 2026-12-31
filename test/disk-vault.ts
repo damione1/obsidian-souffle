@@ -1,5 +1,5 @@
 import { existsSync, readdirSync, readFileSync, writeFileSync } from "node:fs";
-import { mkdir, readFile, writeFile } from "node:fs/promises";
+import { mkdir, readFile, rename, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import type { VaultPort } from "../src/core/ports.ts";
 
@@ -31,6 +31,11 @@ export class DiskVault implements VaultPort {
   async create(path: string, text: string): Promise<void> {
     this.writes++;
     await writeFile(join(this.root, path), text, { flag: "wx" });
+  }
+
+  async rename(path: string, newPath: string): Promise<void> {
+    this.writes++;
+    await rename(join(this.root, path), join(this.root, newPath));
   }
 
   async createFolder(path: string): Promise<void> {

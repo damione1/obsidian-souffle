@@ -49,11 +49,11 @@ test("with an unchanged source, no write function is called", async () => {
 
 test("a change in Soufflé updates its note only, and a new time zone does not change the date", async () => {
   const { vault, device, source } = await setUpFiled("a", "b");
-  source.change("a", { title: "Renamed" });
+  source.change("a", { transcript: "Renamed" });
   device.timeZone = "Asia/Tokyo";
   assert.equal(await device.import(), finished(0, 1, 1));
   assert.deepEqual(vault.writes, [`process ${NOTE_A}`]);
-  assert.match(vault.text(NOTE_A), /^# Renamed$/m);
+  assert.match(vault.text(NOTE_A), /^Renamed$/m);
   assert.match(vault.text(NOTE_A), /^date: 2026-12-30T14:05:00$/m);
 });
 
@@ -61,7 +61,7 @@ test("a kept section is reported at each import until the texts agree, and not w
   const { vault, device, source } = await setUpFiled("a");
   vault.put(NOTE_A, vault.text(NOTE_A).replace("Short summary", "My summary"));
   assert.equal(await device.import(), finished(0, 0, 1));
-  source.change("a", { summary: "Other summary", title: "Renamed" });
+  source.change("a", { summary: "Other summary", transcript: "Renamed" });
   const kept = "1 note has sections you edited. They were kept, and Soufflé has a newer version.";
   assert.equal(await device.import(), `${finished(0, 1, 0)}\n${kept}`);
   assert.equal(await device.import(), `${finished(0, 0, 1)}\n${kept}`);
@@ -84,6 +84,88 @@ test("a renamed or moved note is updated in place, and a new folder setting move
   for (const path of vault.paths().slice(0, 3)) assert.match(vault.text(path), /^Changed$/m);
 });
 
+test("the file follows the title, keeps its date, and its links are left to the vault", async () => {
+  const { vault, device, source } = await setUpFiled("a", "b");
+  source.change("a", { title: "Budget: 2027" });
+  device.timeZone = "Asia/Tokyo";
+  assert.equal(await device.import(), finished(0, 1, 1));
+  const renamed = "Meetings/2026-12-30 Budget 2027.md";
+  assert.deepEqual(vault.writes, [`rename ${NOTE_A} to ${renamed}`, `process ${renamed}`]);
+  assert.deepEqual(vault.paths(), [renamed, NOTE_B]);
+  assert.match(vault.text(renamed), /^# Budget: 2027$/m);
+  assert.equal(await device.import(), finished(0, 0, 2));
+  source.change("a", { title: "budget 2027" });
+  assert.equal(await device.import(), finished(0, 1, 1));
+  assert.deepEqual(vault.paths(), [NOTE_B, "Meetings/2026-12-30 budget 2027.md"]);
+});
+
+test("a file name or a heading that the person chose is never changed", async () => {
+  const mine = "Meetings/My name.md";
+  const { vault, device, source } = await setUpFiled("a", "b", "c");
+  vault.move(NOTE_A, mine);
+  vault.put(NOTE_B, vault.text(NOTE_B).replace("# Meeting b", "# My heading"));
+  const noTitle = "Meetings/2026-12-30 Meeting c.md";
+  vault.put(noTitle, vault.text(noTitle).replace(/<!-- souffle:title[\s\S]*?<!-- \/souffle:title -->\n/, ""));
+  for (const id of ["a", "b", "c"]) source.change(id, { title: "New" });
+  await device.import();
+  assert.deepEqual(vault.paths(), [NOTE_B, noTitle, mine]);
+  assert.match(vault.text(mine), /^# New$/m);
+  assert.ok(!vault.writes.some((write) => write.startsWith("rename")));
+});
+
+test("a new title that is taken gets a number, and a numbered name follows too", async () => {
+  const { vault, device, source } = await setUpFiled("a", "b");
+  source.change("a", { title: "Meeting B" });
+  await device.import();
+  const second = "Meetings/2026-12-30 Meeting B (2).md";
+  assert.deepEqual(vault.paths(), [second, NOTE_B].sort());
+  source.change("a", { title: "Alone" });
+  await device.import();
+  assert.deepEqual(vault.paths(), ["Meetings/2026-12-30 Alone.md", NOTE_B]);
+});
+
+test("a file that cannot be renamed is reported, and its text is still updated", async () => {
+  const { vault, device, source } = await setUpFiled("a");
+  source.change("a", { title: "New" });
+  vault.before = (operation) => { if (operation === "rename") throw new Error("EACCES"); };
+  assert.equal(await device.import(), `${finished(0, 1, 0)}\n1 note needs your attention.`);
+  assert.deepEqual(device.details, [`${NOTE_A}: could not rename this note after its new title.`]);
+  assert.match(vault.text(NOTE_A), /^# New$/m);
+});
+
+test("a file whose links could not be updated has its new name all the same", async () => {
+  const { vault, device, source } = await setUpFiled("a");
+  source.change("a", { title: "New" });
+  const rename = vault.rename.bind(vault);
+  vault.rename = async (from, to) => {
+    await rename(from, to);
+    throw new Error("a link could not be updated");
+  };
+  assert.equal(await device.import(), finished(0, 1, 0));
+  assert.match(vault.text("Meetings/2026-12-30 New.md"), /^# New$/m);
+});
+
+test("a note with unsaved text is not renamed", async () => {
+  const { vault, device, source } = await setUpFiled("a");
+  source.change("a", { title: "New" });
+  vault.editors.set(NOTE_A, ["typing"]);
+  assert.equal(await device.import(), `${finished(0, 0, 0)}\n1 note needs your attention.`);
+  assert.deepEqual(vault.writes, []);
+  vault.editors.clear();
+  await device.import();
+  assert.deepEqual(vault.paths(), ["Meetings/2026-12-30 New.md"]);
+});
+
+test("participants and notes added later in Soufflé arrive in the note", async () => {
+  const vault = new MemoryVault();
+  const device = new Device(vault, [aMeeting("a", { participants: [], notes: "" })]);
+  await device.import();
+  device.source.change("a", { participants: ["Alice", "Zoé"], notes: "Call back" });
+  assert.equal(await device.import(), finished(0, 1, 0));
+  assert.match(vault.text(NOTE_A), /## Participants\n\n- Alice\n- Zoé\n/);
+  assert.match(vault.text(NOTE_A), /## Notes\n\nCall back\n/);
+});
+
 test("a deleted note comes back only when the person asks", async () => {
   const { vault, device } = await setUpFiled("a", "b");
   vault.delete(NOTE_A);
@@ -100,7 +182,7 @@ test("a deleted note comes back only when the person asks", async () => {
 test("a note without its id is an ordinary note, and no second one is made", async () => {
   const { vault, device, source } = await setUpFiled("a");
   vault.put(NOTE_A, vault.text(NOTE_A).replace(/souffle_id.*\n/, ""));
-  source.change("a", { title: "Renamed" });
+  source.change("a", { transcript: "Renamed" });
   assert.match(await device.import(), /1 meeting left out/);
   assert.deepEqual(vault.writes, []);
 });
@@ -108,7 +190,7 @@ test("a note without its id is an ordinary note, and no second one is made", asy
 test("two notes with one id in the folder: neither is written, both are named", async () => {
   const { vault, device, source } = await setUpFiled("a");
   vault.put("Meetings/copy.md", vault.text(NOTE_A));
-  source.change("a", { title: "Renamed" });
+  source.change("a", { transcript: "Renamed" });
   assert.equal(await device.import(), `${finished(0, 0, 0)}\n2 notes need your attention.`);
   const reason = "Several notes have the same meeting id. Remove souffle_id from the copies.";
   assert.deepEqual(device.details, [`${NOTE_A}: ${reason}`, `Meetings/copy.md: ${reason}`]);
@@ -118,7 +200,7 @@ test("two notes with one id in the folder: neither is written, both are named", 
 test("a copy outside the folder is ignored", async () => {
   const { vault, device, source } = await setUpFiled("a");
   vault.put("Projects/copy.md", vault.text(NOTE_A));
-  source.change("a", { title: "Renamed" });
+  source.change("a", { transcript: "Renamed" });
   assert.equal(await device.import(), finished(0, 1, 0));
   assert.deepEqual(vault.writes, [`process ${NOTE_A}`]);
 });
@@ -162,20 +244,20 @@ test("the folder is used with the case it has in the vault", async () => {
 
 test("a change between read and process is kept", async () => {
   const { vault, device, source } = await setUpFiled("a");
-  source.change("a", { title: "Renamed", summary: "Other summary" });
+  source.change("a", { transcript: "Renamed", summary: "Other summary" });
   vault.before = (operation) => {
     if (operation === "process") vault.put(NOTE_A, `${vault.text(NOTE_A).replace("Short summary", "Typed")}Added\n`);
   };
   assert.match(await device.import(), /0 new, 1 updated[\s\S]*1 note has sections you edited/);
   const text = vault.text(NOTE_A);
-  assert.match(text, /^# Renamed$/m);
+  assert.match(text, /^Renamed$/m);
   assert.match(text, /^Typed$/m);
   assert.ok(text.endsWith("Added\n"));
 });
 
 test("a note that changes into something else between read and process is not written", async () => {
   const { vault, device, source } = await setUpFiled("a");
-  source.change("a", { title: "Renamed" });
+  source.change("a", { transcript: "Renamed" });
   const cases: [string, string][] = [
     [vault.text(NOTE_A).replace("souffle_id: a", "souffle_id: z"), "This note was being edited. Run the import again."],
     [`${vault.text(NOTE_A)}<<<<<<< HEAD\n`, "This note has an unresolved sync conflict."],
@@ -193,7 +275,7 @@ test("a note that changes into something else between read and process is not wr
 
 test("a note with unsaved text is not written, and is reported after three more tries", async () => {
   const { vault, device, source } = await setUpFiled("a");
-  source.change("a", { title: "Renamed" });
+  source.change("a", { transcript: "Renamed" });
   vault.editors.set(NOTE_A, [vault.text(NOTE_A), `${vault.text(NOTE_A)}typing`]);
   assert.equal(await device.import(), `${finished(0, 0, 0)}\n1 note needs your attention.`);
   assert.deepEqual(device.details, [`${NOTE_A}: This note was being edited. Run the import again.`]);
@@ -203,12 +285,12 @@ test("a note with unsaved text is not written, and is reported after three more 
 
 test("a note saved by its editor in the meantime is updated with the typed text", async () => {
   const { vault, device, source } = await setUpFiled("a");
-  source.change("a", { title: "Renamed" });
+  source.change("a", { transcript: "Renamed" });
   const typed = `${vault.text(NOTE_A)}typed\n`;
   vault.editors.set(NOTE_A, [typed.replaceAll("\n", "\r\n")]);
   device.onWait = () => { if (device.waits === 2) vault.put(NOTE_A, typed); };
   assert.equal(await device.import(), finished(0, 1, 0));
-  assert.match(vault.text(NOTE_A), /# Renamed[\s\S]*typed\n$/);
+  assert.match(vault.text(NOTE_A), /^Renamed$[\s\S]*typed\n$/m);
 });
 
 test("unsaved text in a note that needs no change is no problem", async () => {
@@ -257,7 +339,7 @@ test("one bad meeting does not stop the others", async () => {
 
 test("one note that cannot be updated does not stop the others", async () => {
   const { vault, device, source } = await setUpFiled("a", "b");
-  for (const id of ["a", "b"]) source.change(id, { title: "Renamed" });
+  for (const id of ["a", "b"]) source.change(id, { transcript: "Renamed" });
   vault.before = (operation, path) => { if (operation === "process" && path === NOTE_A) throw new Error("EACCES"); };
   assert.equal(await device.import(), `${finished(0, 1, 0)}\n1 meeting could not be imported.`);
   assert.deepEqual(device.details, [`${NOTE_A}: could not update this note.`]);
@@ -308,7 +390,7 @@ test("while a note cannot be read, nothing is created or called deleted, and the
   const { vault, device, source } = await setUpFiled("a", "b");
   vault.put("Private/diary.md", "x");
   source.meetings.push(aMeeting("c"));
-  source.change("b", { title: "Renamed" });
+  source.change("b", { transcript: "Renamed" });
   const waits = "note could not be read. No new note was created: new meetings wait until it can be read.";
   vault.before = (operation, path) => { if (operation === "read" && path === NOTE_A) throw new Error("EACCES"); };
   assert.equal(await device.import(), `${finished(0, 1, 0)}\n1 ${waits}`);

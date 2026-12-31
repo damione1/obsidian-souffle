@@ -252,6 +252,16 @@ export class PretendObsidian {
         onLayoutReady: (ready: () => void) => ready(),
         iterateAllLeaves: (use: (leaf: { view: object }) => void) => [{}, ...views].forEach((view) => use({ view })),
       },
+      fileManager: {
+        renameFile: ({ path }: File, newPath: string) => {
+          if (exists(newPath)) return Promise.reject(new Error("Destination file already exists!"));
+          writes.push(`rename ${path} to ${newPath}`);
+          files.set(newPath, files.get(path) ?? "");
+          files.delete(path);
+          for (const { file } of views) if (file.path === path) file.path = newPath;
+          return Promise.resolve();
+        },
+      },
       vault: {
         adapter: { exists: (path: string) => Promise.resolve(exists(path)), read },
         getMarkdownFiles: () => [...files.keys()].filter((path) => path.endsWith(".md")).map((path) => ({ path })),

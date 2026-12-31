@@ -44,6 +44,20 @@ date: 2026-12-30T14:05:00
 # Weekly sync
 <!-- /souffle:title -->
 
+<!-- souffle:participants 79388b953e2cc3d5 -->
+## Participants
+
+- Alice Martin
+- Bob
+<!-- /souffle:participants -->
+
+<!-- souffle:notes c553f700cbfdba44 -->
+## Notes
+
+Ask about the price.
+- Bring the old plan
+<!-- /souffle:notes -->
+
 <!-- souffle:summary 436afd5cdcac632a -->
 ## Summary
 
@@ -87,13 +101,14 @@ To move to a new Mac, choose the folder of the old one. The new Mac then goes on
 
 ## What is kept and what is updated
 
-A note has five sections: title, summary, decisions, action items and transcript.
+A note has seven sections: title, participants, notes, summary, decisions, action items and transcript. "Notes" holds what you typed in Soufflé.
 
 - **Text outside the sections is yours.** Write before, between or after them. The plugin never changes it. Properties and tags are yours too: the plugin writes three properties when it creates the note, and never again.
 - **A section you did not change is updated** when the meeting changes in Soufflé.
 - **A section you changed is kept as it is.** The other sections are still updated. The result tells you when Soufflé has a newer version of a section you changed.
 - **Ticked action items stay ticked.** If a ticked item is no longer in Soufflé, the whole section is kept.
-- **You can rename or move a note.** The plugin finds it again by its `souffle_id` property.
+- **The file name follows the title** when you rename a meeting in Soufflé. The date stays at the start. Obsidian updates the links to the note, as you set it in its settings.
+- **You can rename or move a note.** The plugin finds it again by its `souffle_id` property. A file name you chose, or a heading you changed, stays yours: the file is not renamed any more.
 - **You can delete a section**, with its two marker lines. It does not come back.
 - **You can delete a note.** It does not come back, unless you select "Deleted notes" in the plugin settings. It can also come back once if Obsidian loses the data it keeps on this computer, for example after you reinstall it.
 
@@ -122,7 +137,7 @@ In your vault, it reads all Markdown notes to find the ones that belong to a mee
 ## Privacy
 
 - The plugin makes no network request. It has no account, no payment, no ads and no telemetry.
-- It asks for the title, times, summary, decisions, action items and transcript of meetings. It never asks for your dictations.
+- It asks for the title, times, participants, notes, summary, decisions, action items and transcript of meetings. It writes the names of participants, never their e-mail addresses. It never asks for your dictations.
 - It writes notes in your vault. On this computer, outside the vault, it keeps the folder you chose, a random id for the computer, the ids of the meetings it filed, and the random ids of computers whose notes it took over.
 - It does not write titles, text or paths in the developer console.
 - Text from a meeting is made harmless in the note: images, HTML, code, tags and note links in it stay plain text. An address written in full, such as `https://example.com`, can still show as a link.
@@ -135,7 +150,7 @@ In your vault, it reads all Markdown notes to find the ones that belong to a mee
 - Another program that writes in the same note at the same instant, such as a sync tool, can conflict with the update.
 - A change of white space alone inside a section does not count as an edit, and may be replaced.
 - The cursor may move in an open note that is updated.
-- If you rename a meeting in Soufflé, the heading of the note changes, but not the file name.
+- A section that is emptied in Soufflé keeps its last text in the note. For example, the last participant you remove stays.
 - If more than 200 meetings start at the same millisecond, some cannot be listed. The result says so.
 - The plugin cannot write back to Soufflé.
 

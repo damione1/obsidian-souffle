@@ -1,6 +1,6 @@
 import { readIdentity } from "./identity.ts";
 import type { Meeting } from "./ports.ts";
-import { render } from "./render.ts";
+import { plainTitle, render } from "./render.ts";
 import { fingerprint, trimLineEnds, ZONES, type Zone } from "./zones.ts";
 
 export type Outcome = "none" | "damaged" | "unchanged" | "updated" | "kept";
@@ -119,6 +119,14 @@ function findRefusal(text: string, id: string): Refusal | null {
   return ids[0] === id ? null : "otherId";
 }
 
+/** The title this plugin last wrote in the note, or null when the person changed or removed it. */
+export function writtenTitle(text: string): string | null {
+  const found = findZone(findMarkers(text), "title");
+  if (typeof found === "string") return null;
+  const title = text.slice(found.open.next, found.close.start);
+  return fingerprint("title", title) === found.open.print ? plainTitle(title.trim()) : null;
+}
+
 /**
  * Brings the changes of a meeting into its note. Only the text between two markers is replaced,
  * and only if its fingerprint shows that this plugin wrote it.
@@ -132,6 +140,8 @@ export function merge(text: string, meeting: Meeting): MergeResult {
   const replacements: Replacement[] = [];
   const outcomes: Record<Zone, Outcome> = {
     title: "none",
+    participants: "none",
+    notes: "none",
     summary: "none",
     decisions: "none",
     actions: "none",

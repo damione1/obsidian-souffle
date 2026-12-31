@@ -60,7 +60,8 @@ function readMeeting(fields: Fields, id: string): Meeting {
   const startedAt = parseDate(fields.started_at);
   const { title, is_ongoing: ongoing } = fields;
   const structured = fields.structured_summary ?? {};
-  if (fields.id !== id || typeof title !== "string" || typeof ongoing !== "boolean" || startedAt === null || !isFields(structured)) {
+  const metadata = fields.metadata ?? {};
+  if (fields.id !== id || typeof title !== "string" || typeof ongoing !== "boolean" || startedAt === null || !isFields(structured) || !isFields(metadata)) {
     throw new MeetingError();
   }
   return {
@@ -68,6 +69,11 @@ function readMeeting(fields: Fields, id: string): Meeting {
     title,
     startedAt,
     ongoing,
+    participants: optionalList(metadata.participants).map((participant) => {
+      if (!isFields(participant)) throw new MeetingError();
+      return optionalText(participant.name);
+    }),
+    notes: optionalText(fields.notes),
     summary: optionalText(fields.summary),
     decisions: optionalList(structured.decisions).map(optionalText),
     actionItems: optionalList(structured.action_items).map((item) => {
@@ -144,7 +150,7 @@ export class SouffleSource implements MeetingSource {
   async read(id: string): Promise<Meeting | null> {
     let fields: Fields;
     try {
-      fields = await this.#callTool("get_meeting", { id, include: ["transcript", "summary"] });
+      fields = await this.#callTool("get_meeting", { id, include: ["transcript", "summary", "notes", "metadata"] });
     } catch (error) {
       if (!(error instanceof Refusal)) throw error;
       if (error.message.startsWith("Meeting not found")) return null;

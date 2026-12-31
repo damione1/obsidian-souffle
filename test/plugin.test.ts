@@ -1,5 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
+import { newNote } from "../src/core/render.ts";
+import { aMeeting } from "./device.ts";
 import type { Script } from "./fake-server.ts";
 import { fakeServer, rawMeeting, type FakeServer } from "./fake-source.ts";
 import { code, FakeElement, FakeSetting, PretendObsidian } from "./pretend-obsidian.ts";
@@ -103,12 +105,30 @@ test("a note with unsaved text in an editor keeps its file and its text", async 
     const notice = await obsidian.notice("Import finished. 0 new, 0 updated, 0 unchanged.");
     assert.ok(notice.messageEl.texts().includes("1 note needs your attention."));
     assert.equal(obsidian.files.get(NOTE), outdated);
-    assert.deepEqual(obsidian.processed, ["thrown", "thrown", "thrown", "thrown"]);
+    assert.deepEqual(obsidian.processed, []);
 
     view.data = outdated.replaceAll("\n", "\r\n");
     obsidian.import();
     await obsidian.notice("Import finished. 0 new, 1 updated");
     assert.equal(obsidian.processed.at(-1), "written");
+  });
+});
+
+test("a new title renames the file through the file manager, which looks after the links", async () => {
+  const [meeting] = meetings("a");
+  await withPlugin({ meetings: [{ ...meeting, title: "New" }] }, async (obsidian) => {
+    obsidian.store(STATE);
+    obsidian.import();
+    await obsidian.notice("Import finished. 1 new");
+    const path = "Meetings/2026-12-30 New.md";
+    const old = newNote(aMeeting("a", { title: "Old" }), "4f1c2a9e", "Europe/Paris");
+    obsidian.files.delete(path);
+    obsidian.put("Meetings/2026-12-30 Old.md", old);
+    obsidian.writes.length = 0;
+    obsidian.import();
+    await obsidian.notice("Import finished. 0 new, 1 updated");
+    assert.deepEqual(obsidian.writes, [`rename Meetings/2026-12-30 Old.md to ${path}`, `process ${path}`]);
+    assert.match(obsidian.files.get(path) ?? "", /^# New$/m);
   });
 });
 

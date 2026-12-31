@@ -1,7 +1,7 @@
 import { pathKey } from "../src/core/filename.ts";
 import type { VaultPort } from "../src/core/ports.ts";
 
-type Operation = "read" | "process" | "create" | "createFolder" | "exists";
+type Operation = "read" | "process" | "create" | "rename" | "createFolder" | "exists";
 
 /** A vault in memory that behaves like the file system of a Mac: case is kept, and does not count. */
 export class MemoryVault implements VaultPort {
@@ -72,6 +72,17 @@ export class MemoryVault implements VaultPort {
     if (this.files.has(pathKey(path))) throw new Error("File already exists.");
     if (!this.folders.has(pathKey(path.split("/").slice(0, -1).join("/")))) throw new Error("ENOENT");
     this.put(path, text);
+  }
+
+  async rename(path: string, newPath: string): Promise<void> {
+    await Promise.resolve();
+    this.writes.push(`rename ${path} to ${newPath}`);
+    this.before("rename", path);
+    if (pathKey(path) !== pathKey(newPath) && this.files.has(pathKey(newPath))) throw new Error("Destination file already exists!");
+    this.move(path, newPath);
+    const texts = this.editors.get(path);
+    if (texts) this.editors.set(newPath, texts);
+    this.editors.delete(path);
   }
 
   async createFolder(path: string): Promise<void> {
