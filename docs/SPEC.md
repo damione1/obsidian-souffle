@@ -96,6 +96,8 @@ Import finished. 3 new, 2 updated, 335 unchanged.
 1 meeting could not be imported.
 ```
 
+On the first line, "unchanged" counts the notes that were read and compared and needed no writing. It includes a note whose only news is a kept section, and not one that was refused as a whole.
+
 `Details` appears for lines 2, 5 and 6. It opens a modal titled `Import details` that lists each note path or meeting title with its reason. The import never opens this modal itself, so it cannot take the focus from someone who is typing. Words agree in number.
 
 ### 3.6 File name
@@ -297,9 +299,11 @@ Errors that stop the import show a lasting notice. Only the last column says wha
 | Answer that is not valid JSON-RPC, or server ended early | | `Soufflé gave an answer the plugin cannot read. The import stopped.` | Meetings done before |
 | Folder or new note cannot be written | `createFolder` or `create` throws, and the file does not exist | `Could not write in the folder "X". Check its permissions and the free space. The import stopped.` | Meetings done before |
 | One note cannot be read or updated | `read` or `process` throws | in details: `PATH: could not update this note.` The import goes on. | The other meetings |
+| Too many notes with one name | 99 names are taken | in details: `TITLE: There are already 99 notes with this name.` The import goes on. | The other meetings |
+| Anything else | an error the plugin does not expect | `Something went wrong. The import stopped. Run it again to continue.` | Meetings done before |
 | Local storage cannot be saved | `saveLocalStorage` throws | `The plugin could not save its state on this Mac.` If this happens on the folder choice, the import does not start. | Notes stay valid |
 
-When the import stops after some notes were written, the text is followed by the first line of the result. The person's texts are never replaced by the server's own error text, which speaks to developers.
+When the import stops after some notes were written, the text is followed by the first line of the result, which starts with `Import stopped.` The person's texts are never replaced by the server's own error text, which speaks to developers.
 
 ## 7. Reading meetings
 
