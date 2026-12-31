@@ -7,7 +7,7 @@ import { aMeeting, Device } from "./device.ts";
 import { DiskVault } from "./disk-vault.ts";
 
 async function onDisk(use: (root: string, device: Device, vault: DiskVault) => Promise<void>): Promise<void> {
-  const root = mkdtempSync(join(tmpdir(), "meeting-filer-disk-"));
+  const root = mkdtempSync(join(tmpdir(), "obsidian-souffle-disk-"));
   try {
     const vault = new DiskVault(root);
     await use(root, new Device(vault, [aMeeting("a", { title: "R\u{E9}union" }), aMeeting("b")]), vault);

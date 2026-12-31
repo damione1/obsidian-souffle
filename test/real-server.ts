@@ -16,7 +16,7 @@ export function reasonToSkip(): string | false {
 }
 
 export function makeDatabaseFolder(): string {
-  const folder = realpathSync(mkdtempSync(join(tmpdir(), "meeting-filer-server-")));
+  const folder = realpathSync(mkdtempSync(join(tmpdir(), "obsidian-souffle-server-")));
   ownFolders.add(folder);
   return folder;
 }

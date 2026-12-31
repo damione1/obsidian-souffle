@@ -17,7 +17,7 @@ const skip = reasonToSkip();
 
 test("the launcher refuses a database outside its temporary folder", () => {
   const own = makeDatabaseFolder();
-  const outside = mkdtempSync(join(tmpdir(), "meeting-filer-outside-"));
+  const outside = mkdtempSync(join(tmpdir(), "obsidian-souffle-outside-"));
   let starts = 0;
   const start = (() => void starts++) as unknown as typeof spawn;
   try {

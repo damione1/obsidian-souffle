@@ -4,7 +4,7 @@ import { homedir } from "node:os";
 import { Platform, Plugin } from "obsidian";
 import { Importer } from "./core/import.ts";
 import { LocalState } from "./obsidian/state.ts";
-import { MeetingFilerSettings } from "./obsidian/settings.ts";
+import { SouffleSettings } from "./obsidian/settings.ts";
 import { ObsidianUi } from "./obsidian/ui.ts";
 import { ObsidianVault } from "./obsidian/vault.ts";
 import { findServer, SouffleSource, type Delay } from "./source/souffle.ts";
@@ -15,10 +15,10 @@ const delay: Delay = (action, milliseconds) => {
 };
 
 function logError(step: string, name: string): void {
-  console.error(`Meeting Filer: ${name} (${step})`);
+  console.error(`Souffle: ${name} (${step})`);
 }
 
-export default class MeetingFiler extends Plugin {
+export default class SoufflePlugin extends Plugin {
   #importer: Importer | null = null;
   #ui: ObsidianUi | null = null;
 
@@ -50,7 +50,7 @@ export default class MeetingFiler extends Plugin {
         importer.start().catch((error: unknown) => logError("end", error instanceof Error ? error.name : typeof error));
       },
     });
-    this.addSettingTab(new MeetingFilerSettings(this.app, this, { state, vault, ui, importer }));
+    this.addSettingTab(new SouffleSettings(this.app, this, { state, vault, ui, importer }));
   }
 
   override onunload(): void {

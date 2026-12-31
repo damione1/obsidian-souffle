@@ -1,4 +1,4 @@
-# Meeting Filer: specification of the first version
+# Souffle for Obsidian: specification of the first version
 
 Status: ready to build. Sources read on 31 December 2026 (UTC). Soufflé facts come from its code at tag `v0.24.0` and from runs of its bundled server on an invented database.
 
@@ -28,12 +28,12 @@ Out: dictation into a note, transcription of audio files, writing back to Souffl
 
 ### 3.1 Names
 
-- Plugin name `Meeting Filer`, id `meeting-filer`, first version `0.1.0`. Name and id were free in the catalogue on the date read.
+- Plugin name `Souffle`, id `souffle`, first version `0.1.0`. Name and id were free in the catalogue on the date read.
 - Command id `import-meetings`, name `Import meetings`, plain `callback`, no default hotkey, no ribbon icon.
 
 ### 3.2 State of this computer
 
-**There is no `data.json`.** `loadData` and `saveData` are never called, because that file travels with the vault. State goes through `App.loadLocalStorage` and `App.saveLocalStorage` (since Obsidian 1.8.7, "for this vault", kept in the app on this computer and not in the vault), under one key, `meeting-filer`:
+**There is no `data.json`.** `loadData` and `saveData` are never called, because that file travels with the vault. State goes through `App.loadLocalStorage` and `App.saveLocalStorage` (since Obsidian 1.8.7, "for this vault", kept in the app on this computer and not in the vault), under one key, `souffle`:
 
 ```json
 { "folder": "Meetings", "mac": "4f1c2a9e", "filed": ["7c0e5b0e-3f43-4a55-9b1a-0d8f4a4f2c11"], "taken": [] }
@@ -302,7 +302,7 @@ Errors that stop the import show a lasting notice. Only the last column says wha
 
 | Case | How it is seen | Text | Written |
 | --- | --- | --- | --- |
-| Not a Mac | `Platform.isMacOS` | `Meeting Filer works on macOS only.` | Nothing |
+| Not a Mac | `Platform.isMacOS` | `This plugin works on macOS only.` | Nothing |
 | Soufflé not installed | no app in the two places | `Soufflé was not found in the Applications folder. Install it, then try again.` | Nothing |
 | Server missing | app there, no server file, or it cannot be started | `This copy of Soufflé cannot share its meetings. Update Soufflé, then try again.` | Nothing |
 | Server too old | `tools/list` lacks `list_meetings` or `get_meeting`, or a listed meeting lacks `is_ongoing` | same text | Nothing |
@@ -381,8 +381,8 @@ Read on 31 December 2026 in the public repositories: [documentation](https://git
 | [Policies](https://docs.obsidian.md/community-directory/developer-policies): no hidden code, no ads, no telemetry, no self-update | None. `main.js` is built from the public source and not minified. |
 | Policies: tell in the README about access outside the vault | "What it runs and reads": starts Soufflé's server, which reads Soufflé's database. Says why. |
 | Policies: network use, payment, account | README: none. |
-| Policies: LICENSE, trademark | MIT, holder Damien Goehrig. README says it is an independent project, and that Soufflé is a separate app with its own licence. |
-| [Manifest](https://docs.obsidian.md/manifest): id in lowercase letters and hyphens, without "obsidian", not ending in "plugin"; unique name in basic Latin | `meeting-filer`, `Meeting Filer` |
+| Policies: LICENSE, trademark | MIT, holder Damien Goehrig. README says the plugin is made by the author of Soufflé, not by Obsidian, and that the app is separate and has its own licence. |
+| [Manifest](https://docs.obsidian.md/manifest): id in lowercase letters and hyphens, without "obsidian", not ending in "plugin"; unique name in basic Latin | `souffle`, `Souffle` (no accent) |
 | [Requirements](https://docs.obsidian.md/community-directory/submission-requirements-for-plugins): `isDesktopOnly` when Node is used | `true` |
 | Requirements: right `minAppVersion` | `1.13.0`, needed for `getSettingDefinitions`. The rest needs 1.8.7 or less. |
 | Requirements: short description, starts with an action, ends with a period, no special characters | `Import finished meetings from the Soufflé app for Mac as notes, and keep what you wrote in them.` The accent belongs to the name. If the review refuses it, use `Import finished meetings from your Mac as notes, and keep what you wrote in them.` |
@@ -397,8 +397,8 @@ Complete `manifest.json` (`versions.json` is `{ "0.1.0": "1.13.0" }`):
 
 ```json
 {
-  "id": "meeting-filer",
-  "name": "Meeting Filer",
+  "id": "souffle",
+  "name": "Souffle",
   "version": "0.1.0",
   "minAppVersion": "1.13.0",
   "description": "Import finished meetings from the Soufflé app for Mac as notes, and keep what you wrote in them.",
@@ -488,7 +488,7 @@ Use `{}` and `[]` for the profile and the sessions, dates like `2026-12-30T13:05
 
 **Not testable automatically**: how Obsidian shows the note, its editor and dialogs, local storage, and the real database path. Manual trial, by a person, in a **new throwaway vault**:
 
-- M1. Run `npm ci` and `npm run build`. Create a new vault. Copy `main.js` and `manifest.json` to `.obsidian/plugins/meeting-filer/`. Turn on community plugins and Meeting Filer.
+- M1. Run `npm ci` and `npm run build`. Create a new vault. Copy `main.js` and `manifest.json` to `.obsidian/plugins/souffle/`. Turn on community plugins and Souffle.
 - M2. Run "Import meetings". The dialog shows `Meetings`. Cancel: no folder appears. Run again and accept. Compare one note with its meeting in Soufflé. The markers are invisible in reading view. Escaped signs look normal, a `#word` in a transcript is not a tag, `%%` is not a comment.
 - M3. Add a tag, a paragraph between two sections, tick an action item, correct a word of the transcript. Rename the meeting in Soufflé. Import. The heading changes and everything else stays.
 - M4. Import again: the result says 0 new and 0 updated, and the modification times do not change.
@@ -539,6 +539,6 @@ Use `{}` and `[]` for the profile and the sessions, dates like `2026-12-30T13:05
 
 ## 13. Open questions
 
-1. **Name.** Recommended and chosen: `Meeting Filer`. `Offline Meeting Notes` was free too, but is close to names in use. The id cannot change after publication.
+1. **Name.** Decided: `Souffle`, id `souffle`. It says which app the plugin needs, and leaves room for more than meetings. The id cannot change after publication.
 2. **Open questions and notes of a meeting.** Soufflé also holds the open questions found by the summary and the notes typed during the meeting. Recommended: add both as zones before publication, since zones added later need a rule for notes that already exist. Chosen for now: not included, as the request lists five sections.
 3. **Newer version of an edited section.** Recommended and chosen: report it, do not copy it into the note. To review after real use.

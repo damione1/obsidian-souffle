@@ -1,4 +1,4 @@
-# Meeting Filer
+# Souffle for Obsidian
 
 An Obsidian plugin that files your finished meetings from [Soufflé](https://usesouffle.app) as notes. Run the import again at any time: it brings changes in, does not make a second note for the same meeting, and does not replace what you wrote.
 
@@ -6,7 +6,7 @@ An Obsidian plugin that files your finished meetings from [Soufflé](https://use
 
 Your transcripts become ordinary notes. If your vault is synced or shared, they go with it.
 
-Meeting Filer is an independent project. Soufflé is a separate app with its own licence.
+In Obsidian, the plugin is listed as `Souffle`, without the accent, because plugin names use basic Latin letters. It is made by the author of Soufflé, not by Obsidian. The Soufflé app is separate and has its own licence.
 
 ## What you need
 
@@ -20,13 +20,13 @@ You need [Node.js](https://nodejs.org) 24.3 or later to build the plugin.
 
 1. Get a copy of this project, and open a terminal in its folder.
 2. Run `npm ci`, then `npm run build`. This makes the file `main.js`.
-3. In your vault, create the folder `.obsidian/plugins/meeting-filer`.
+3. In your vault, create the folder `.obsidian/plugins/souffle`.
 4. Copy `main.js` and `manifest.json` into it.
-5. Restart Obsidian. In Settings, under Community plugins, turn on Meeting Filer.
+5. Restart Obsidian. In Settings, under Community plugins, turn on Souffle.
 
 ## Use
 
-Open the command palette and run **Meeting Filer: Import meetings**.
+Open the command palette and run **Souffle: Import meetings**.
 
 The first time, the plugin asks for a folder. Nothing is written before you choose. Then each finished meeting becomes one note. A meeting that is still being recorded is skipped until it ends.
 

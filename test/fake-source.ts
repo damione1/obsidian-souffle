@@ -38,7 +38,7 @@ export interface FakeServer {
 }
 
 export function fakeServer(script: Script): FakeServer {
-  const folder = mkdtempSync(join(tmpdir(), "meeting-filer-fake-"));
+  const folder = mkdtempSync(join(tmpdir(), "obsidian-souffle-fake-"));
   const scriptPath = join(folder, "script.json");
   const logPath = join(folder, "log.jsonl");
   writeFileSync(scriptPath, JSON.stringify(script));

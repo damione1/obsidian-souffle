@@ -39,7 +39,7 @@ export const TEXT = {
 } as const;
 
 export const PROBLEM_TEXT: Record<Exclude<SourceProblem, "closed">, string> = {
-  notMac: "Meeting Filer works on macOS only.",
+  notMac: "This plugin works on macOS only.",
   notInstalled: "Soufflé was not found in the Applications folder. Install it, then try again.",
   cannotShare: "This copy of Soufflé cannot share its meetings. Update Soufflé, then try again.",
   noDatabase: "Soufflé has no meetings yet. Open Soufflé once, then try again.",

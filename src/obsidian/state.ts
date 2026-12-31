@@ -3,7 +3,7 @@ import { FOLDER_MESSAGE, isFolderAllowed, pathKey } from "../core/filename.ts";
 import type { State, StatePort } from "../core/ports.ts";
 import { parseState } from "../core/state.ts";
 
-const KEY = "meeting-filer";
+const KEY = "souffle";
 
 /**
  * State of this computer. It is not in data.json, because that file travels with the vault and

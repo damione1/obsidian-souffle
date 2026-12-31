@@ -17,7 +17,7 @@ export interface SettingsTools {
   importer: Importer;
 }
 
-export class MeetingFilerSettings extends PluginSettingTab {
+export class SouffleSettings extends PluginSettingTab {
   readonly #tools: SettingsTools;
 
   constructor(app: App, plugin: Plugin, tools: SettingsTools) {

@@ -203,11 +203,11 @@ export class PretendObsidian {
   }
 
   stored(): Record<string, unknown> | null {
-    return JSON.parse(this.storage.get("meeting-filer") ?? "null") as Record<string, unknown> | null;
+    return JSON.parse(this.storage.get("souffle") ?? "null") as Record<string, unknown> | null;
   }
 
   store(state: unknown): void {
-    this.storage.set("meeting-filer", JSON.stringify(state));
+    this.storage.set("souffle", JSON.stringify(state));
   }
 
   import(): void {

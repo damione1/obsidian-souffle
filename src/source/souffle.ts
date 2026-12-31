@@ -213,7 +213,7 @@ export class SouffleSource implements MeetingSource {
     void this.#ended.then(() => this.#signal.removeEventListener("abort", abort));
 
     try {
-      const clientInfo = { name: "meeting-filer", version: "0.1.0" };
+      const clientInfo = { name: "obsidian-souffle", version: "0.1.0" };
       const greeting = await this.#request("initialize", { protocolVersion: "2025-06-18", capabilities: {}, clientInfo }, this.#limits.start);
       if (!isFields(greeting) || typeof greeting.protocolVersion !== "string") throw new SourceError("badAnswer");
       this.#ready = true;
